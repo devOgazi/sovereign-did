@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
-import "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
-import "@openzeppelin/contracts/access/OwnableUpgradeable.sol";
-import "@openzeppelin/contracts/security/ReentrancyGuardUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/security/ReentrancyGuardUpgradeable.sol";
 
 /**
  * @title OptimizedUpgradeableDIDRegistry
@@ -69,7 +69,8 @@ contract OptimizedUpgradeableDIDRegistry is
      * @param initialOwner The address that will own the contract
      */
     function initialize(address initialOwner) public initializer {
-        __Ownable_init(initialOwner);
+        __Ownable_init();
+        _transferOwnership(initialOwner);
         __UUPSUpgradeable_init();
         __ReentrancyGuard_init();
     }
@@ -120,7 +121,7 @@ contract OptimizedUpgradeableDIDRegistry is
         string memory did,
         string memory newPublicKey,
         string memory newServiceEndpoint
-    ) external nonReentrant onlyOwner(did) returns (bool) {
+    ) external nonReentrant onlyDIDOwner(did) returns (bool) {
         DIDDocument storage doc = didDocuments[did];
         require(doc.active, "DID is not active");
         
@@ -141,7 +142,7 @@ contract OptimizedUpgradeableDIDRegistry is
     /**
      * @dev Deactivate DID - gas optimized
      */
-    function deactivateDID(string memory did) external nonReentrant onlyOwner(did) returns (bool) {
+    function deactivateDID(string memory did) external nonReentrant onlyDIDOwner(did) returns (bool) {
         didDocuments[did].active = false;
         emit DIDDeactivated(did);
         return true;
@@ -150,7 +151,7 @@ contract OptimizedUpgradeableDIDRegistry is
     /**
      * @dev Transfer DID ownership - gas optimized
      */
-    function transferDID(string memory did, address newOwner) external nonReentrant onlyOwner(did) returns (bool) {
+    function transferDID(string memory did, address newOwner) external nonReentrant onlyDIDOwner(did) returns (bool) {
         require(newOwner != address(0), "New owner cannot be zero address");
         require(newOwner != didDocuments[did].owner, "New owner must be different");
         
@@ -230,7 +231,10 @@ contract OptimizedUpgradeableDIDRegistry is
     function revokeCredential(bytes32 credentialId) external nonReentrant returns (bool) {
         VerifiableCredential storage cred = credentials[credentialId];
         require(cred.id != bytes32(0), "Credential does not exist");
-        require(cred.issuer == addressToString(msg.sender), "Only issuer can revoke");
+        require(
+            keccak256(bytes(cred.issuer)) == keccak256(bytes(addressToString(msg.sender))),
+            "Only issuer can revoke"
+        );
         require(!cred.revoked, "Credential already revoked");
         
         cred.revoked = true;
@@ -393,7 +397,7 @@ contract OptimizedUpgradeableDIDRegistry is
     /**
      * @dev Modifier to check DID ownership
      */
-    modifier onlyOwner(string memory did) {
+    modifier onlyDIDOwner(string memory did) {
         require(didDocuments[did].owner == msg.sender, "Only DID owner can perform this action");
         _;
     }

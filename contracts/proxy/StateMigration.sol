@@ -26,7 +26,6 @@ import "../access/EnhancedAccessControl.sol";
  */
 contract StateMigration is ReentrancyGuard {
     
-    using EnhancedAccessControl for EnhancedAccessControl;
     
     // ===== MIGRATION STRUCTURES =====
     
@@ -40,7 +39,6 @@ contract StateMigration is ReentrancyGuard {
         address proposedBy;              // Who proposed the migration
         string reason;                    // Reason for migration
         bool emergency;                   // Emergency migration flag
-        mapping(address => bool) approvals; // Multi-sig approvals
         uint256 approvalCount;          // Number of approvals received
         bool executed;                  // Whether migration has been executed
         bool verified;                  // Whether migration was verified
@@ -56,7 +54,7 @@ contract StateMigration is ReentrancyGuard {
         address executedBy;              // Who executed the migration
         bool successful;                  // Whether migration was successful
         uint256 dataMigrated;            // Amount of data migrated
-        uint256 verificationHash;        // Hash of verification data
+        bytes32 verificationHash;        // Hash of verification data
         string reason;                    // Migration reason
     }
     
@@ -76,6 +74,7 @@ contract StateMigration is ReentrancyGuard {
     
     /// @notice Mapping of migration plans
     mapping(bytes32 => MigrationPlan) public migrationPlans;
+    mapping(bytes32 => mapping(address => bool)) public planApprovals;
     
     /// @notice Array of all migration records
     MigrationRecord[] public migrationHistory;
@@ -128,7 +127,7 @@ contract StateMigration is ReentrancyGuard {
     event MigrationVerified(
         bytes32 indexed planId,
         address indexed verifier,
-        uint256 verificationHash
+        bytes32 verificationHash
     );
     
     /// @notice Emitted when migration is rolled back
@@ -146,7 +145,7 @@ contract StateMigration is ReentrancyGuard {
     /// @notice Restricts access to authorized migrators
     modifier onlyAuthorizedMigrator() {
         require(
-            accessControl.checkPermission(msg.sender, ResourceType.SYSTEM, OperationType.MIGRATE),
+            accessControl.checkPermission(msg.sender, EnhancedAccessControl.ResourceType.SYSTEM, EnhancedAccessControl.OperationType.MIGRATE),
             "StateMigration: unauthorized migrator"
         );
         _;
@@ -257,9 +256,9 @@ contract StateMigration is ReentrancyGuard {
     {
         MigrationPlan storage plan = migrationPlans[planId];
         require(!plan.executed, "StateMigration: plan already executed");
-        require(!plan.approvals[msg.sender], "StateMigration: already approved");
+        require(!planApprovals[planId][msg.sender], "StateMigration: already approved");
         
-        plan.approvals[msg.sender] = true;
+        planApprovals[planId][msg.sender] = true;
         plan.approvalCount++;
         
         emit MigrationPlanApproved(planId, msg.sender, plan.approvalCount);
@@ -392,7 +391,7 @@ contract StateMigration is ReentrancyGuard {
                 }
             }
             
-            emit MigrationVerified(planId, msg.sender, uint256(keccak256(abi.encodePacked(planId, verified))));
+            emit MigrationVerified(planId, msg.sender, keccak256(abi.encodePacked(planId, verified)));
         }
         
         return verified;

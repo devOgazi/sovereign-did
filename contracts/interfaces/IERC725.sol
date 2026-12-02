@@ -43,7 +43,7 @@ interface IERC725 {
      * @dev Allows identity owners to store arbitrary data associated with their identity
      * @param key The key under which to store the data
      * @param value The data to store
-     * @throws AccessControl if caller is not the identity owner
+     * @dev Throws AccessControl if caller is not the identity owner
      */
     function setData(bytes32 key, bytes memory value) external;
 
@@ -63,8 +63,8 @@ interface IERC725 {
      * @param value Amount of ETH to send with the operation
      * @param data Call data for the operation
      * @return result Return data from the executed operation
-     * @throws AccessControl if caller is not the identity owner
-     * @throws ExecutionFailed if the operation execution fails
+     * @dev Throws AccessControl if caller is not the identity owner
+     * @dev Throws ExecutionFailed if the operation execution fails
      */
     function execute(uint256 operationType, address target, uint256 value, bytes memory data) external returns (bytes memory);
 }

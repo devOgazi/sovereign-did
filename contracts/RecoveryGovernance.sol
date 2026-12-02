@@ -437,19 +437,16 @@ contract RecoveryGovernance is AccessControl, ReentrancyGuard {
      * @dev Internal function to validate DID recovery data
      */
     function _validateDIDRecoveryData(bytes memory data) external pure returns (bool) {
-        // Decode and validate DID recovery data
-        try abi.decode(data, (string, address, string, string)) returns (
+        if (data.length < 128) return false;
+        (
             string memory did,
             address newOwner,
             string memory newPublicKey,
-            string memory newServiceEndpoint
-        ) {
-            return bytes(did).length > 0 && 
-                   newOwner != address(0) && 
-                   bytes(newPublicKey).length > 0;
-        } catch {
-            return false;
-        }
+            
+        ) = abi.decode(data, (string, address, string, string));
+        return bytes(did).length > 0 && 
+               newOwner != address(0) && 
+               bytes(newPublicKey).length > 0;
     }
     
     /**

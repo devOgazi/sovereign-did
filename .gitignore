@@ -1,1 +1,14 @@
 **/node_modules/
+*.log
+backend/logs/
+.env
+.env.local
+.env.*.local
+artifacts/
+cache/
+coverage/
+coverage.json
+typechain-types/
+build/
+dist/
+.DS_Store

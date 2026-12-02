@@ -2,8 +2,8 @@
 pragma solidity ^0.8.0;
 
 import "forge-std/Test.sol";
-import "../optimized/UltraGasOptimizedDIDRegistry.sol";
-import "../access/EnhancedAccessControl.sol";
+import "../contracts/optimized/UltraGasOptimizedDIDRegistry.sol";
+import "../contracts/access/EnhancedAccessControl.sol";
 
 /**
  * @title UltraGasOptimizedDIDRegistryTest

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
-import "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
-import "@openzeppelin/contracts/access/OwnableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 
 /**
  * @title DIDProxy
@@ -43,12 +43,13 @@ contract DIDProxy is Initializable, UUPSUpgradeable, OwnableUpgradeable {
      * @notice Initializes the proxy contract with the specified owner
      * @dev Sets up the proxy with ownership and upgradeability features
      * @param initialOwner The address that will own the proxy contract
-     * @throws InitializationFailed if initialization parameters are invalid
+     * @dev Throws InitializationFailed if initialization parameters are invalid
      */
     function initialize(address initialOwner) public initializer {
         require(initialOwner != address(0), "Initial owner cannot be zero address");
         require(initialOwner.code.length == 0, "Initial owner cannot be a contract");
-        __Ownable_init(initialOwner);
+        __Ownable_init();
+        _transferOwnership(initialOwner);
         __UUPSUpgradeable_init();
     }
     

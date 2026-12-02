@@ -35,7 +35,7 @@ contract DIDGovernanceToken is ERC20, ERC20Votes, Ownable {
         _;
     }
     
-    constructor() ERC20("DID Governance Token", "DIDGT") {
+    constructor() ERC20("DID Governance Token", "DIDGT") ERC20Permit("DID Governance Token") {
         _mint(msg.sender, INITIAL_SUPPLY);
         isMinter[msg.sender] = true;
         isBurner[msg.sender] = true;

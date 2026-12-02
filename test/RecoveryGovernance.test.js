@@ -248,11 +248,12 @@ describe("RecoveryGovernance Contract Tests", function () {
 
     describe("Governed Recovery", function () {
         const did = "did:ethereum:0x1234567890123456789012345678901234567890";
-        const newOwner = user1.address;
+        let newOwner;
         const newPublicKey = "0xABCDEF1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890";
         const newServiceEndpoint = "https://recovery.example.com";
 
         beforeEach(async function () {
+            newOwner = user1.address;
             await recoveryGovernance.connect(governor).authorizeContract(stateRecovery.address);
             await ethereumDIDRegistry.enableRecoveryMode();
         });

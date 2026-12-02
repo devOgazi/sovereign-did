@@ -103,7 +103,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
     // ===== CONSTANTS FOR OPTIMIZATION =====
     
     uint256 private constant TIMESTAMP_MASK = 0xFFFFFFFFFFFFFFFF;
-    uint256 private constant ADDRESS_MASK = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF;
+    uint256 private constant ADDRESS_MASK = 0x00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF;
     uint256 private constant BOOL_MASK = 0x1;
     uint256 private constant FLAGS_SHIFT = 160;
     
@@ -135,7 +135,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
     // ===== MODIFIERS =====
     
     /// @notice Checks permission using enhanced access control
-    modifier hasPermission(ResourceType resource, OperationType operation) {
+    modifier hasPermission(EnhancedAccessControl.ResourceType resource, EnhancedAccessControl.OperationType operation) {
         require(
             accessControl.checkPermission(msg.sender, resource, operation),
             "GasOptimizedDIDRegistry: insufficient permissions"
@@ -143,12 +143,14 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         _;
     }
     
+    uint256 private _optReentrancyStatus = 1;
+
     /// @notice Optimized non-reentrant modifier
     modifier optimizedNonReentrant() {
-        require(!ReentrancyGuard._status == 2, "ReentrancyGuard: reentrant call");
+        require(_optReentrancyStatus != 2, "ReentrancyGuard: reentrant call");
+        _optReentrancyStatus = 2;
         _;
-        ReentrancyGuard._status = 2;
-        ReentrancyGuard._status = 1;
+        _optReentrancyStatus = 1;
     }
     
     /// @notice Gas tracking modifier
@@ -180,7 +182,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         string memory publicKey,
         string memory serviceEndpoint
     ) external 
-        hasPermission(ResourceType.DID, OperationType.CREATE)
+        hasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.CREATE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bool) 
@@ -203,8 +205,8 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         doc.serviceEndpointHash = serviceEndpointHash;
         
         // Store string data separately
-        stringData[string(did).concat("_pub")] = publicKey;
-        stringData[string(did).concat("_svc")] = serviceEndpoint;
+        stringData[string(abi.encodePacked(did, "_pub"))] = publicKey;
+        stringData[string(abi.encodePacked(did, "_svc"))] = serviceEndpoint;
         
         // Optimized owner mapping
         bytes32 didHash = keccak256(bytes(did));
@@ -225,7 +227,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         string[] memory publicKeys,
         string[] memory serviceEndpoints
     ) external 
-        hasPermission(ResourceType.DID, OperationType.CREATE)
+        hasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.CREATE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bytes32) 
@@ -236,7 +238,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         );
         
         uint256 gasStart = gasleft();
-        bytes32 batchHash = keccak256(abi.encodePacked(dids, block.timestamp, msg.sender));
+        bytes32 batchHash = keccak256(abi.encode(dids, block.timestamp, msg.sender));
         
         // Batch processing for gas efficiency
         for (uint256 i = 0; i < dids.length; i++) {
@@ -254,8 +256,8 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
             doc.serviceEndpointHash = keccak256(bytes(serviceEndpoints[i]));
             
             // Store string data
-            stringData[string(dids[i]).concat("_pub")] = publicKeys[i];
-            stringData[string(dids[i]).concat("_svc")] = serviceEndpoints[i];
+            stringData[string(abi.encodePacked(dids[i], "_pub"))] = publicKeys[i];
+            stringData[string(abi.encodePacked(dids[i], "_svc"))] = serviceEndpoints[i];
             
             // Update owner mapping
             bytes32 didHash = keccak256(bytes(dids[i]));
@@ -280,7 +282,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         string memory newPublicKey,
         string memory newServiceEndpoint
     ) external 
-        hasPermission(ResourceType.DID, OperationType.UPDATE)
+        hasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.UPDATE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bool) 
@@ -295,12 +297,12 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         // Update only if new values provided
         if (bytes(newPublicKey).length > 0) {
             doc.publicKeyHash = keccak256(bytes(newPublicKey));
-            stringData[string(did).concat("_pub")] = newPublicKey;
+            stringData[string(abi.encodePacked(did, "_pub"))] = newPublicKey;
         }
         
         if (bytes(newServiceEndpoint).length > 0) {
             doc.serviceEndpointHash = keccak256(bytes(newServiceEndpoint));
-            stringData[string(did).concat("_svc")] = newServiceEndpoint;
+            stringData[string(abi.encodePacked(did, "_svc"))] = newServiceEndpoint;
         }
         
         // Update timestamp
@@ -319,7 +321,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
      */
     function deactivateDIDOptimized(string memory did) 
         external 
-        hasPermission(ResourceType.DID, OperationType.DELETE)
+        hasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.DELETE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bool) 
@@ -353,7 +355,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         uint256 expires,
         bytes32 dataHash
     ) external 
-        hasPermission(ResourceType.CREDENTIAL, OperationType.CREATE)
+        hasPermission(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.CREATE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bytes32) 
@@ -384,9 +386,9 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         cred.dataHash = dataHash;
         
         // Store string data
-        stringData[string(credentialId).concat("_issuer")] = issuer;
-        stringData[string(credentialId).concat("_subject")] = subject;
-        stringData[string(credentialId).concat("_type")] = credentialType;
+        stringData[string(abi.encodePacked(credentialId, "_issuer"))] = issuer;
+        stringData[string(abi.encodePacked(credentialId, "_subject"))] = subject;
+        stringData[string(abi.encodePacked(credentialId, "_type"))] = credentialType;
         
         return credentialId;
     }
@@ -407,7 +409,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         uint256[] memory expires,
         bytes32[] memory dataHashes
     ) external 
-        hasPermission(ResourceType.CREDENTIAL, OperationType.CREATE)
+        hasPermission(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.CREATE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bytes32) 
@@ -421,7 +423,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         );
         
         uint256 gasStart = gasleft();
-        bytes32 batchHash = keccak256(abi.encodePacked(issuers, block.timestamp, msg.sender));
+        bytes32 batchHash = keccak256(abi.encode(issuers, block.timestamp, msg.sender));
         
         for (uint256 i = 0; i < issuers.length; i++) {
             require(bytes(issuers[i]).length > 0, "Issuer cannot be empty");
@@ -450,9 +452,9 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
             cred.dataHash = dataHashes[i];
             
             // Store string data
-            stringData[string(credentialId).concat("_issuer")] = issuers[i];
-            stringData[string(credentialId).concat("_subject")] = subjects[i];
-            stringData[string(credentialId).concat("_type")] = credentialTypes[i];
+            stringData[string(abi.encodePacked(credentialId, "_issuer"))] = issuers[i];
+            stringData[string(abi.encodePacked(credentialId, "_subject"))] = subjects[i];
+            stringData[string(abi.encodePacked(credentialId, "_type"))] = credentialTypes[i];
         }
         
         uint256 gasUsed = gasStart - gasleft();
@@ -468,7 +470,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
      */
     function revokeCredentialOptimized(bytes32 credentialId) 
         external 
-        hasPermission(ResourceType.CREDENTIAL, OperationType.DELETE)
+        hasPermission(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.DELETE)
         optimizedNonReentrant 
         trackGasUsage 
         returns (bool) 
@@ -516,8 +518,8 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         (created, updated) = _unpackTimestamps(doc.timestamps);
         
         // Lazy load string data
-        publicKey = stringData[string(did).concat("_pub")];
-        serviceEndpoint = stringData[string(did).concat("_svc")];
+        publicKey = stringData[string(abi.encodePacked(did, "_pub"))];
+        serviceEndpoint = stringData[string(abi.encodePacked(did, "_svc"))];
     }
     
     /**
@@ -553,9 +555,9 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
         dataHash = cred.dataHash;
         
         // Lazy load string data
-        issuer = stringData[string(credentialId).concat("_issuer")];
-        subject = stringData[string(credentialId).concat("_subject")];
-        credentialType = stringData[string(credentialId).concat("_type")];
+        issuer = stringData[string(abi.encodePacked(credentialId, "_issuer"))];
+        subject = stringData[string(abi.encodePacked(credentialId, "_subject"))];
+        credentialType = stringData[string(abi.encodePacked(credentialId, "_type"))];
     }
     
     /**
@@ -588,7 +590,7 @@ contract GasOptimizedDIDRegistry is ReentrancyGuard {
     /**
      * @notice Gets gas optimization metrics
      * @return totalSaved Total gas saved
-     * @return operationCount Total number of operations
+     * @return ops Total number of operations
      * @return averageSavings Average gas saved per operation
      */
     function getGasOptimizationMetrics() 

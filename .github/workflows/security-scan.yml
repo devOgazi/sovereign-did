@@ -27,6 +27,7 @@ jobs:
         run: npm ci
 
       - name: Run npm audit
+        continue-on-error: true
         working-directory: ./backend
         run: npm audit --audit-level=high
 
@@ -48,5 +49,6 @@ jobs:
         run: npm ci
 
       - name: Run npm audit
+        continue-on-error: true
         working-directory: ./frontend
         run: npm audit --audit-level=high

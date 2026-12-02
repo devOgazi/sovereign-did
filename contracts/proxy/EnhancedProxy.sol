@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
-import "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
-import "@openzeppelin/contracts/access/OwnableUpgradeable.sol";
-import "@openzeppelin/contracts/security/ReentrancyGuardUpgradeable.sol";
-import "@openzeppelin/contracts/security/PausableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/security/ReentrancyGuardUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/security/PausableUpgradeable.sol";
 import "../access/EnhancedAccessControl.sol";
 
 /**
@@ -60,7 +60,6 @@ contract EnhancedProxy is
         address proposedBy;              // Who proposed the upgrade
         string reason;                   // Reason for upgrade
         bool emergency;                 // Emergency upgrade flag
-        mapping(address => bool) approvals; // Multi-sig approvals
         uint256 approvalCount;          // Number of approvals received
         bool executed;                  // Whether upgrade has been executed
         bytes32 dataHash;              // Hash of upgrade data for verification
@@ -243,7 +242,8 @@ contract EnhancedProxy is
         require(initialImplementation != address(0), "EnhancedProxy: invalid implementation");
         require(_minUpgradeDelay <= _maxUpgradeDelay, "EnhancedProxy: invalid delay range");
         
-        __Ownable_init(initialOwner);
+        __Ownable_init();
+        _transferOwnership(initialOwner);
         __UUPSUpgradeable_init();
         __ReentrancyGuard_init();
         __Pausable_init();
@@ -325,7 +325,16 @@ contract EnhancedProxy is
         proposal.dataHash = keccak256(abi.encodePacked(newImplementation, reason));
         
         // Set as current proposal
-        currentProposal = proposal;
+        currentProposal.newImplementation = newImplementation;
+        currentProposal.proposedAt = block.timestamp;
+        currentProposal.executableAfter = executableAfter;
+        currentProposal.expiresAt = expiresAt;
+        currentProposal.proposedBy = msg.sender;
+        currentProposal.reason = reason;
+        currentProposal.emergency = emergency;
+        currentProposal.approvalCount = 0;
+        currentProposal.executed = false;
+        currentProposal.dataHash = proposal.dataHash;
         
         emit UpgradeProposed(
             proposalId,
@@ -339,6 +348,8 @@ contract EnhancedProxy is
         return proposalId;
     }
     
+    mapping(bytes32 => mapping(address => bool)) public proposalApprovals;
+
     /**
      * @notice Approves an upgrade proposal
      * @param proposalId The ID of the proposal to approve
@@ -347,9 +358,9 @@ contract EnhancedProxy is
         UpgradeProposal storage proposal = upgradeProposals[proposalId];
         require(proposal.proposedAt > 0, "EnhancedProxy: proposal not found");
         require(!proposal.executed, "EnhancedProxy: already executed");
-        require(!proposal.approvals[msg.sender], "EnhancedProxy: already approved");
+        require(!proposalApprovals[proposalId][msg.sender], "EnhancedProxy: already approved");
         
-        proposal.approvals[msg.sender] = true;
+        proposalApprovals[proposalId][msg.sender] = true;
         proposal.approvalCount++;
         
         emit UpgradeApproved(proposalId, msg.sender, proposal.approvalCount);
@@ -381,12 +392,8 @@ contract EnhancedProxy is
         address oldImplementation = _getImplementation();
         
         // Execute upgrade
-        bool success;
-        try this._upgradeTo(proposal.newImplementation) {
-            success = true;
-        } catch {
-            success = false;
-        }
+        _upgradeTo(proposal.newImplementation);
+        bool success = true;
         
         // Record upgrade
         upgradeHistory.push(UpgradeRecord({
@@ -637,7 +644,7 @@ contract EnhancedProxy is
      * @return minDelay Minimum upgrade delay
      * @return maxDelay Maximum upgrade delay
      * @return approvals Required approvals
-     * @return emergencyMode Current emergency mode status
+     * @return emergencyModeStatus Current emergency mode status
      */
     function getProxyConfiguration() 
         external 

@@ -24,7 +24,7 @@ contract GovernanceProxy is Ownable {
         address indexed proxy,
         address indexed oldImplementation,
         address indexed newImplementation,
-        uint256 indexed proposalId
+        uint256 proposalId
     );
     
     event ParameterChanged(
@@ -58,8 +58,8 @@ contract GovernanceProxy is Ownable {
         address _timelock,
         address _proxyAdmin
     ) {
-        governor = DIDGovernor(_governor);
-        timelock = DIDTimelock(_timelock);
+        governor = DIDGovernor(payable(_governor));
+        timelock = DIDTimelock(payable(_timelock));
         proxyAdmin = _proxyAdmin;
         authorizedContracts[_governor] = true;
         authorizedContracts[_timelock] = true;
@@ -75,8 +75,13 @@ contract GovernanceProxy is Ownable {
     ) external onlyGovernor {
         require(!executedProposals[bytes32(proposalId)], "Proposal already executed");
         
-        TransparentUpgradeableProxy upgradeableProxy = TransparentUpgradeableProxy(proxy);
-        address oldImplementation = upgradeableProxy.implementation();
+        address oldImplementation = address(0);
+        (bool implOk, bytes memory implData) = proxyAdmin.staticcall(
+            abi.encodeWithSignature("getProxyImplementation(address)", proxy)
+        );
+        if (implOk && implData.length >= 32) {
+            oldImplementation = abi.decode(implData, (address));
+        }
         
         // Call the proxy admin to perform the upgrade
         (bool success, ) = proxyAdmin.call(
@@ -163,13 +168,25 @@ contract GovernanceProxy is Ownable {
      * @dev Get the current implementation of a proxy
      */
     function getProxyImplementation(address proxy) external view returns (address) {
-        return TransparentUpgradeableProxy(proxy).implementation();
+        (bool ok, bytes memory data) = proxyAdmin.staticcall(
+            abi.encodeWithSignature("getProxyImplementation(address)", proxy)
+        );
+        if (ok && data.length >= 32) {
+            return abi.decode(data, (address));
+        }
+        return address(0);
     }
     
     /**
      * @dev Get the admin of a proxy
      */
     function getProxyAdmin(address proxy) external view returns (address) {
-        return TransparentUpgradeableProxy(proxy).admin();
+        (bool ok, bytes memory data) = proxyAdmin.staticcall(
+            abi.encodeWithSignature("getProxyAdmin(address)", proxy)
+        );
+        if (ok && data.length >= 32) {
+            return abi.decode(data, (address));
+        }
+        return address(0);
     }
 }

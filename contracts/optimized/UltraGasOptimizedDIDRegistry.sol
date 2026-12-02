@@ -120,19 +120,21 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
     
     // ===== ASSEMBLY OPTIMIZATIONS =====
     
+    uint256 private _ultraReentrancyStatus = 1;
+
     /// @notice Optimized non-reentrant modifier using assembly
     modifier ultraNonReentrant() {
         assembly {
-            if eq(sload(_reentrancyGuard_slot), 2) {
+            if eq(sload(_ultraReentrancyStatus.slot), 2) {
                 mstore(0x00, 0x4e487b71)
                 mstore(0x20, 0x11)
                 revert(0x00, 0x40)
             }
+            sstore(_ultraReentrancyStatus.slot, 2)
         }
         _;
         assembly {
-            sstore(_reentrancyGuard_slot, 2)
-            sstore(_reentrancyGuard_slot, 1)
+            sstore(_ultraReentrancyStatus.slot, 1)
         }
     }
     
@@ -152,7 +154,7 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
     }
     
     /// @notice Optimized permission check
-    modifier ultraHasPermission(ResourceType resource, OperationType operation) {
+    modifier ultraHasPermission(EnhancedAccessControl.ResourceType resource, EnhancedAccessControl.OperationType operation) {
         require(
             accessControl.checkPermission(msg.sender, resource, operation),
             "UltraGasOptimizedDIDRegistry: insufficient permissions"
@@ -180,7 +182,7 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
         string memory publicKey,
         string memory serviceEndpoint
     ) external 
-        ultraHasPermission(ResourceType.DID, OperationType.CREATE)
+        ultraHasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.CREATE)
         ultraNonReentrant 
         ultraTrackGas 
         returns (bytes32) 
@@ -228,7 +230,7 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
         string[] memory publicKeys,
         string[] memory serviceEndpoints
     ) external 
-        ultraHasPermission(ResourceType.DID, OperationType.CREATE)
+        ultraHasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.CREATE)
         ultraNonReentrant 
         ultraTrackGas 
         returns (bytes32) 
@@ -298,7 +300,7 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
         string memory newPublicKey,
         string memory newServiceEndpoint
     ) external 
-        ultraHasPermission(ResourceType.DID, OperationType.UPDATE)
+        ultraHasPermission(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.UPDATE)
         ultraNonReentrant 
         ultraTrackGas 
         returns (bool) 
@@ -345,8 +347,8 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
         assembly {
             let packedData := sload(doc.slot)
             let newPackedData := and(packedData, not(CREATED_MASK))
-            newPackedData := or(newPackedData, and(block.timestamp, CREATED_MASK))
-            newPackedData := or(newPackedData, shl(UPDATED_SHIFT, block.timestamp))
+            newPackedData := or(newPackedData, and(timestamp(), CREATED_MASK))
+            newPackedData := or(newPackedData, shl(UPDATED_SHIFT, timestamp()))
             sstore(doc.slot, newPackedData)
         }
         
@@ -369,7 +371,7 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
         uint256 expires,
         bytes32 dataHash
     ) external 
-        ultraHasPermission(ResourceType.CREDENTIAL, OperationType.CREATE)
+        ultraHasPermission(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.CREATE)
         ultraNonReentrant 
         ultraTrackGas 
         returns (bytes32) 
@@ -422,7 +424,7 @@ contract UltraGasOptimizedDIDRegistry is ReentrancyGuard {
         uint256[] memory expires,
         bytes32[] memory dataHashes
     ) external 
-        ultraHasPermission(ResourceType.CREDENTIAL, OperationType.CREATE)
+        ultraHasPermission(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.CREATE)
         ultraNonReentrant 
         ultraTrackGas 
         returns (bytes32) 

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
-import "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import "@openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
-import "@openzeppelin/contracts/security/ReentrancyGuardUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "./access/EnhancedAccessControl.sol";
 import "./proxy/EnhancedProxy.sol";
 import "./optimized/UltraGasOptimizedDIDRegistry.sol";
@@ -64,7 +63,6 @@ import "./optimized/UltraGasOptimizedDIDRegistry.sol";
 contract IntegratedDIDRegistry is 
     Initializable,
     UUPSUpgradeable,
-    ReentrancyGuardUpgradeable,
     UltraGasOptimizedDIDRegistry
 {
     
@@ -142,7 +140,7 @@ contract IntegratedDIDRegistry is
     // ===== MODIFIERS =====
     
     /// @notice Integrated permission check with RBAC
-    modifier integratedPermissionCheck(ResourceType resource, OperationType operation) {
+    modifier integratedPermissionCheck(EnhancedAccessControl.ResourceType resource, EnhancedAccessControl.OperationType operation) {
         if (integrationConfig.rbacEnabled) {
             require(
                 enhancedAccessControl.checkPermission(msg.sender, resource, operation),
@@ -186,7 +184,7 @@ contract IntegratedDIDRegistry is
     // ===== CONSTRUCTOR =====
     
     /// @custom:oz-upgrades-unsafe-allow constructor
-    constructor() {
+    constructor(address _accessControl) UltraGasOptimizedDIDRegistry(_accessControl) {
         _disableInitializers();
     }
 
@@ -212,7 +210,6 @@ contract IntegratedDIDRegistry is
         
         // Initialize parent contracts
         __UUPSUpgradeable_init();
-        __ReentrancyGuard_init();
         
         // Set up integration configuration
         integrationConfig = IntegrationConfig({
@@ -228,7 +225,7 @@ contract IntegratedDIDRegistry is
         
         // Initialize feature instances
         enhancedAccessControl = EnhancedAccessControl(_accessControl);
-        enhancedProxy = EnhancedProxy(_enhancedProxy);
+        enhancedProxy = EnhancedProxy(payable(_enhancedProxy));
         
         // Set feature enablement flags
         featureEnabled["RBAC"] = rbacEnabled;
@@ -262,11 +259,11 @@ contract IntegratedDIDRegistry is
         string memory serviceEndpoint
     ) external 
         nonReentrant 
-        integratedPermissionCheck(ResourceType.DID, OperationType.CREATE)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.CREATE)
         integratedGasTracking("CREATE_DID")
         returns (bool) 
     {
-        return this.createDIDUltra(did, publicKey, serviceEndpoint);
+        return this.createDIDUltra(did, publicKey, serviceEndpoint) != bytes32(0);
     }
     
     /**
@@ -284,7 +281,7 @@ contract IntegratedDIDRegistry is
         string[] memory serviceEndpoints
     ) external 
         nonReentrant 
-        integratedPermissionCheck(ResourceType.DID, OperationType.CREATE)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.CREATE)
         integratedGasTracking("BATCH_CREATE_DIDS")
         returns (bytes32) 
     {
@@ -304,7 +301,7 @@ contract IntegratedDIDRegistry is
         string memory newServiceEndpoint
     ) external 
         nonReentrant 
-        integratedPermissionCheck(ResourceType.DID, OperationType.UPDATE)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.DID, EnhancedAccessControl.OperationType.UPDATE)
         integratedGasTracking("UPDATE_DID")
         returns (bool) 
     {
@@ -328,7 +325,7 @@ contract IntegratedDIDRegistry is
         bytes32 dataHash
     ) external 
         nonReentrant 
-        integratedPermissionCheck(ResourceType.CREDENTIAL, OperationType.CREATE)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.CREATE)
         integratedGasTracking("ISSUE_CREDENTIAL")
         returns (bytes32) 
     {
@@ -354,7 +351,7 @@ contract IntegratedDIDRegistry is
         bytes32[] memory dataHashes
     ) external 
         nonReentrant 
-        integratedPermissionCheck(ResourceType.CREDENTIAL, OperationType.CREATE)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.CREDENTIAL, EnhancedAccessControl.OperationType.CREATE)
         integratedGasTracking("BATCH_ISSUE_CREDENTIALS")
         returns (bytes32) 
     {
@@ -377,7 +374,7 @@ contract IntegratedDIDRegistry is
         bool emergency,
         uint256 delay
     ) external 
-        integratedPermissionCheck(ResourceType.SYSTEM, OperationType.ADMIN)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.SYSTEM, EnhancedAccessControl.OperationType.ADMIN)
         integratedGasTracking("PROPOSE_UPGRADE")
         returns (bytes32) 
     {
@@ -396,7 +393,7 @@ contract IntegratedDIDRegistry is
      */
     function executeIntegratedUpgrade(bytes32 proposalId) 
         external 
-        integratedPermissionCheck(ResourceType.SYSTEM, OperationType.ADMIN)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.SYSTEM, EnhancedAccessControl.OperationType.ADMIN)
         integratedGasTracking("EXECUTE_UPGRADE")
     {
         if (integrationConfig.upgradeabilityEnabled) {
@@ -428,7 +425,7 @@ contract IntegratedDIDRegistry is
      */
     function setFeatureEnabled(string memory feature, bool enabled) 
         external 
-        integratedPermissionCheck(ResourceType.SYSTEM, OperationType.ADMIN)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.SYSTEM, EnhancedAccessControl.OperationType.ADMIN)
     {
         require(bytes(feature).length > 0, "Feature name cannot be empty");
         
@@ -551,7 +548,7 @@ contract IntegratedDIDRegistry is
     function _authorizeUpgrade(address newImplementation) 
         internal 
         override 
-        integratedPermissionCheck(ResourceType.SYSTEM, OperationType.ADMIN)
+        integratedPermissionCheck(EnhancedAccessControl.ResourceType.SYSTEM, EnhancedAccessControl.OperationType.ADMIN)
     {
         require(newImplementation != address(0), "Invalid implementation");
         operationMetrics.upgradeOperations++;

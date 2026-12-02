@@ -27,49 +27,10 @@ contract DIDTimelock is TimelockController {
     }
     
     /**
-     * @dev Update the timelock delay
-     * Only callable through governance proposal
-     */
-    function updateDelay(uint256 newDelay) external {
-        require(newDelay >= MIN_DELAY && newDelay <= MAX_DELAY, "Invalid delay");
-        uint256 oldDelay = getDelay();
-        _setDelay(newDelay);
-        emit DelayUpdated(oldDelay, newDelay);
-    }
-    
-    /**
      * @dev Emergency function to cancel operations
      */
     function emergencyCancel(bytes32 id) external {
-        require(msg.sender == admin(), "Only admin can emergency cancel");
-        _cancel(id);
-    }
-    
-    /**
-     * @dev Check if an operation is ready for execution
-     */
-    function isOperationReady(bytes32 id) external view returns (bool) {
-        return _isOperationReady(id);
-    }
-    
-    /**
-     * @dev Check if an operation is pending
-     */
-    function isOperationPending(bytes32 id) external view returns (bool) {
-        return _isOperationPending(id);
-    }
-    
-    /**
-     * @dev Check if an operation is done
-     */
-    function isOperationDone(bytes32 id) external view returns (bool) {
-        return _isOperationDone(id);
-    }
-    
-    /**
-     * @dev Get the timestamp when an operation becomes ready
-     */
-    function getTimestamp(bytes32 id) external view returns (uint256) {
-        return _timestamps(id);
+        require(hasRole(TIMELOCK_ADMIN_ROLE, msg.sender), "Only admin can emergency cancel");
+        super.cancel(id);
     }
 }

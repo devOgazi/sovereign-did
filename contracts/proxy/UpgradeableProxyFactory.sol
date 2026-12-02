@@ -84,7 +84,7 @@ contract UpgradeableProxyFactory is Ownable {
     /// @notice Restricts access to authorized creators
     modifier onlyAuthorizedCreator() {
         require(
-            accessControl.checkPermission(msg.sender, ResourceType.SYSTEM, OperationType.CREATE),
+            accessControl.checkPermission(msg.sender, EnhancedAccessControl.ResourceType.SYSTEM, EnhancedAccessControl.OperationType.CREATE),
             "UpgradeableProxyFactory: unauthorized creator"
         );
         _;
@@ -208,7 +208,7 @@ contract UpgradeableProxyFactory is Ownable {
         proxyToCreator[proxy] = msg.sender;
         
         // Schedule implementation upgrade
-        TemporaryImplementation(tempImplementation).scheduleUpgrade(implementation, block.timestamp + delay);
+        TemporaryImplementation(payable(tempImplementation)).scheduleUpgrade(implementation, block.timestamp + delay);
         
         emit ProxyCreated(proxy, tempImplementation, msg.sender, block.timestamp);
         
@@ -235,10 +235,10 @@ contract UpgradeableProxyFactory is Ownable {
         address oldImplementation = proxyToImplementation[proxy];
         
         // Upgrade proxy
-        ERC1967Proxy(payable(proxy)).upgradeToAndCall(
-            newImplementation,
-            ""
+        (bool ok, ) = proxy.call(
+            abi.encodeWithSignature("upgradeToAndCall(address,bytes)", newImplementation, "")
         );
+        require(ok, "UpgradeableProxyFactory: upgrade failed");
         
         // Update registry
         proxyToImplementation[proxy] = newImplementation;

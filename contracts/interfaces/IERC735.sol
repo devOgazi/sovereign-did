@@ -118,8 +118,8 @@ interface IERC735 {
      * @param _data Claim data/content
      * @param _uri URI for additional claim information
      * @return claimId Unique identifier of the newly created claim
-     * @throws AccessControl if caller is not authorized to add claims
-     * @throws InvalidClaim if claim parameters are invalid
+     * @dev Throws AccessControl if caller is not authorized to add claims
+     * @dev Throws InvalidClaim if claim parameters are invalid
      */
     function addClaim(uint256 _topic, uint256 _scheme, address _issuer, bytes memory _signature, bytes memory _data, string memory _uri) external returns (bytes32 claimId);
     
@@ -128,8 +128,8 @@ interface IERC735 {
      * @dev Deletes the specified claim and returns success status
      * @param _claimId Unique identifier of the claim to remove
      * @return success Whether the removal was successful
-     * @throws AccessControl if caller is not authorized to remove claims
-     * @throws ClaimNotFound if the specified claim does not exist
+     * @dev Throws AccessControl if caller is not authorized to remove claims
+     * @dev Throws ClaimNotFound if the specified claim does not exist
      */
     function removeClaim(bytes32 _claimId) external returns (bool success);
 }

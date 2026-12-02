@@ -198,12 +198,6 @@ contract EnhancedAccessControl is AccessControl, ReentrancyGuard {
         _logAccess(msg.sender, resource, operation, true, "");
     }
     
-    /// @notice Restricts access to users with specific role
-    modifier hasRole(bytes32 role) {
-        require(hasRole(role, msg.sender), "AccessControl: caller missing role");
-        _;
-    }
-    
     /// @notice Restricts access to admin users
     modifier onlyAdmin() {
         require(hasRole(ROLE_ADMIN, msg.sender) || emergencyAccess[msg.sender], "AccessControl: admin access required");

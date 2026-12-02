@@ -7,6 +7,8 @@ import "@openzeppelin/contracts/governance/extensions/GovernorCountingSimple.sol
 import "@openzeppelin/contracts/governance/extensions/GovernorVotes.sol";
 import "@openzeppelin/contracts/governance/extensions/GovernorVotesQuorumFraction.sol";
 import "@openzeppelin/contracts/governance/extensions/GovernorTimelockControl.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Votes.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
 
 /**
  * @title DIDGovernor
@@ -19,8 +21,10 @@ contract DIDGovernor is
     GovernorCountingSimple,
     GovernorVotes,
     GovernorVotesQuorumFraction,
-    GovernorTimelockControl
+    GovernorTimelockControl,
+    AccessControl
 {
+    bytes32 public constant EMERGENCY_ROLE = keccak256("EMERGENCY_ROLE");
     
     uint256 public constant VOTING_DELAY = 1 days;
     uint256 public constant VOTING_PERIOD = 7 days;
@@ -68,7 +72,9 @@ contract DIDGovernor is
         GovernorVotes(_token)
         GovernorVotesQuorumFraction(QUORUM_PERCENTAGE)
         GovernorTimelockControl(_timelock)
-    {}
+    {
+        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+    }
     
     /**
      * @dev Create a proposal for contract upgrade
@@ -107,7 +113,6 @@ contract DIDGovernor is
         uint256 proposalId = propose(
             targets,
             values,
-            signatures,
             calldatas,
             description
         );
@@ -164,7 +169,6 @@ contract DIDGovernor is
         uint256 proposalId = propose(
             targets,
             values,
-            signatures,
             calldatas,
             description
         );
@@ -206,7 +210,7 @@ contract DIDGovernor is
         
         require(
             hasRole(EMERGENCY_ROLE, msg.sender) || 
-            token.getPriorVotes(msg.sender, block.timestamp - 1) > PROPOSAL_THRESHOLD * 10,
+            token.getPastVotes(msg.sender, block.number > 0 ? block.number - 1 : 0) > PROPOSAL_THRESHOLD * 10,
             "Insufficient emergency rights"
         );
         
@@ -225,7 +229,6 @@ contract DIDGovernor is
         uint256 proposalId = propose(
             targets,
             values,
-            signatures,
             calldatas,
             description
         );
@@ -269,7 +272,7 @@ contract DIDGovernor is
         uint256[] memory values,
         bytes[] memory calldatas,
         string memory description
-    ) internal pure override {
+    ) internal pure {
         require(targets.length == values.length, "Invalid proposal length");
         require(targets.length == calldatas.length, "Invalid proposal length");
         require(targets.length > 0, "Empty proposal");
@@ -308,7 +311,7 @@ contract DIDGovernor is
     function proposalThreshold()
         public
         view
-        override(IGovernor, GovernorSettings)
+        override(Governor, GovernorSettings)
         returns (uint256)
     {
         return super.proposalThreshold();
@@ -317,7 +320,7 @@ contract DIDGovernor is
     function state(uint256 proposalId)
         public
         view
-        override(IGovernor, Governor, GovernorTimelockControl)
+        override(Governor, GovernorTimelockControl)
         returns (ProposalState)
     {
         return super.state(proposalId);
@@ -326,73 +329,57 @@ contract DIDGovernor is
     function propose(
         address[] memory targets,
         uint256[] memory values,
-        string[] memory signatures,
         bytes[] memory calldatas,
         string memory description
     )
         public
-        override(IGovernor, Governor)
+        override(Governor, IGovernor)
         returns (uint256)
     {
-        return super.propose(targets, values, signatures, calldatas, description);
+        return super.propose(targets, values, calldatas, description);
     }
     
-    function execute(
+    function _execute(
+        uint256 proposalId,
         address[] memory targets,
         uint256[] memory values,
         bytes[] memory calldatas,
         bytes32 descriptionHash
     )
-        public
-        payable
-        override(IGovernor, Governor, GovernorTimelockControl)
+        internal
+        override(Governor, GovernorTimelockControl)
     {
-        super.execute(targets, values, calldatas, descriptionHash);
+        super._execute(proposalId, targets, values, calldatas, descriptionHash);
     }
     
-    function cancel(
+    function _cancel(
         address[] memory targets,
         uint256[] memory values,
         bytes[] memory calldatas,
         bytes32 descriptionHash
     )
-        public
-        override(IGovernor, Governor, GovernorTimelockControl)
-    {
-        super.cancel(targets, values, calldatas, descriptionHash);
-    }
-    
-    function castVote(uint256 proposalId, uint8 support)
-        public
-        override(IGovernor, Governor)
+        internal
+        override(Governor, GovernorTimelockControl)
         returns (uint256)
     {
-        return super.castVote(proposalId, support);
+        return super._cancel(targets, values, calldatas, descriptionHash);
     }
     
-    function castVoteWithReason(
-        uint256 proposalId,
-        uint8 support,
-        string calldata reason
-    )
-        public
-        override(IGovernor, Governor)
-        returns (uint256)
+    function _executor()
+        internal
+        view
+        override(Governor, GovernorTimelockControl)
+        returns (address)
     {
-        return super.castVoteWithReason(proposalId, support, reason);
+        return super._executor();
     }
-    
-    function castVoteBySig(
-        uint256 proposalId,
-        uint8 support,
-        uint8 v,
-        bytes32 r,
-        bytes32 s
-    )
+
+    function supportsInterface(bytes4 interfaceId)
         public
-        override(IGovernor, Governor)
-        returns (uint256)
+        view
+        override(Governor, GovernorTimelockControl, AccessControl)
+        returns (bool)
     {
-        return super.castVoteBySig(proposalId, support, v, r, s);
+        return super.supportsInterface(interfaceId);
     }
 }

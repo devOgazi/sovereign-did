@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.0;
 
+import "@openzeppelin/contracts/utils/math/SafeMath.sol";
 import "../interfaces/IERC725.sol";
 import "../interfaces/IERC735.sol";
 import "../ReentrancyGuard.sol";
@@ -24,15 +25,15 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
     error UnauthorizedDIDOperation(address caller, string did, address owner);
     error CredentialAlreadyExists(bytes32 credentialId);
     error CredentialNotFound(bytes32 credentialId);
-    error CredentialExpired(bytes32 credentialId, uint256 expiryTime);
-    error CredentialRevoked(bytes32 credentialId);
+    error CredentialExpiredError(bytes32 credentialId, uint256 expiryTime);
+    error CredentialRevokedError(bytes32 credentialId);
     error InvalidAddress(address provided, string context);
     error InvalidArrayLength(uint256 expected, uint256 actual);
     error EmptyString(string field);
     error StringTooLong(string field, uint256 length, uint256 maxLength);
     error InvalidSignature(address signer, bytes32 hash);
-    error ExecutionFailed(address target, bytes data);
-    error ContractPaused();
+    error ExecutionFailedError(address target, bytes data);
+    error ContractPausedError();
     error InsufficientBalance(address account, uint256 required, uint256 available);
     error ReentrantCall();
     error ZeroAddress(string context);
@@ -243,7 +244,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
     
     // Modifiers
     modifier whenNotPaused() {
-        if (_paused) revert ContractPaused();
+        if (_paused) revert ContractPausedError();
         _;
     }
     
@@ -284,7 +285,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
      * @dev Initiate pause process - requires multiple signatures
      */
     function initiatePause(string calldata reason) external onlyRole(PAUSER_ROLE) {
-        if (_paused) revert ContractPaused();
+        if (_paused) revert ContractPausedError();
         
         _pauseSignatureCount = 0;
         _pauseInitiationTime = block.timestamp;
@@ -302,7 +303,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
      * @dev Add signature for pause
      */
     function signPause() external onlyRole(PAUSER_ROLE) {
-        if (_paused) revert ContractPaused();
+        if (_paused) revert ContractPausedError();
         if (_hasSignedPause[msg.sender]) return;
         
         _hasSignedPause[msg.sender] = true;
@@ -321,7 +322,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
      * @dev Emergency pause by admin (requires higher threshold)
      */
     function emergencyPause(string calldata reason) external onlyRole(ADMIN_ROLE) {
-        if (_paused) revert ContractPaused();
+        if (_paused) revert ContractPausedError();
         _pause();
         emit ContractPaused(msg.sender, block.timestamp, reason);
     }
@@ -486,7 +487,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
         }
         
         if (expires <= block.timestamp) {
-            revert CredentialExpired(credentialId, expires);
+            revert CredentialExpiredError(credentialId, expires);
         }
         
         if (bytes(issuer).length > 256) revert StringTooLong("issuer", bytes(issuer).length, 256);
@@ -517,7 +518,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
         }
         
         if (cred.revoked) {
-            revert CredentialRevoked(credentialId);
+            revert CredentialRevokedError(credentialId);
         }
         
         // Only issuer or admin can revoke
@@ -596,7 +597,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
         } else {
             string memory reason = _getRevertMessage(result);
             emit ExecutionFailed(did, msg.sender, target, value, data, reason, block.timestamp);
-            revert ExecutionFailed(target, data);
+            revert ExecutionFailedError(target, data);
         }
     }
     
@@ -688,7 +689,7 @@ contract EnhancedDIDRegistry is IERC725, IERC735, ReentrancyGuard {
     function _addressToString(address addr) internal pure returns (string memory) {
         bytes memory s = new bytes(40);
         for (uint i = 0; i < 20; i++) {
-            bytes1 b = bytes1(uint8(uint256(addr) / (2**(8*(19 - i)))));
+            bytes1 b = bytes1(uint8(uint256(uint160(addr)) / (2**(8*(19 - i)))));
             bytes1 hi = b >> 4;
             bytes1 lo = b & 0x0f;
             s[2*i] = char(hi);

@@ -7,6 +7,9 @@ import "@openzeppelin/contracts/governance/extensions/GovernorCountingSimple.sol
 import "@openzeppelin/contracts/governance/extensions/GovernorVotes.sol";
 import "@openzeppelin/contracts/governance/extensions/GovernorVotesQuorumFraction.sol";
 import "@openzeppelin/contracts/governance/extensions/GovernorTimelockControl.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Votes.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
 import "../ReentrancyGuard.sol";
 
 /**
@@ -24,6 +27,8 @@ contract EnhancedDIDGovernor is
     GovernorVotes,
     GovernorVotesQuorumFraction,
     GovernorTimelockControl,
+    AccessControl,
+    Ownable,
     ReentrancyGuard
 {
     // ===== CUSTOM ERRORS FOR DETAILED DEBUGGING =====
@@ -88,7 +93,7 @@ contract EnhancedDIDGovernor is
     }
     
     mapping(uint256 => ProposalDetail) public proposalDetails;
-    mapping(uint256 => mapping(address => bool)) public hasVoted;
+    mapping(uint256 => mapping(address => bool)) private _enhancedHasVoted;
     
     // ===== COMPREHENSIVE EVENTS WITH INDEXED PARAMETERS =====
     
@@ -240,6 +245,7 @@ contract EnhancedDIDGovernor is
         GovernorTimelockControl(_timelock)
     {
         _pauseSigners[msg.sender] = true;
+        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
         _grantRole(EMERGENCY_ROLE, msg.sender);
     }
     
@@ -388,7 +394,6 @@ contract EnhancedDIDGovernor is
         uint256 proposalId = propose(
             targets,
             values,
-            signatures,
             calldatas,
             description
         );
@@ -473,7 +478,6 @@ contract EnhancedDIDGovernor is
         uint256 proposalId = propose(
             targets,
             values,
-            signatures,
             calldatas,
             description
         );
@@ -544,7 +548,7 @@ contract EnhancedDIDGovernor is
         }
         
         if (!hasRole(EMERGENCY_ROLE, msg.sender) && 
-            token.getPriorVotes(msg.sender, block.timestamp - 1) <= PROPOSAL_THRESHOLD * 10) {
+            token.getPastVotes(msg.sender, block.number > 0 ? block.number - 1 : 0) <= PROPOSAL_THRESHOLD * 10) {
             revert AccessControlUnauthorized(msg.sender, "EMERGENCY_ROLE");
         }
         
@@ -563,7 +567,6 @@ contract EnhancedDIDGovernor is
         uint256 proposalId = propose(
             targets,
             values,
-            signatures,
             calldatas,
             description
         );
@@ -610,7 +613,7 @@ contract EnhancedDIDGovernor is
     // ===== ENHANCED VOTING =====
     
     function castVote(uint256 proposalId, uint8 support) 
-        public override nonReentrant whenNotPaused returns (uint256) {
+        public override(Governor, IGovernor) nonReentrant whenNotPaused returns (uint256) {
         
         return _castVote(proposalId, support, "");
     }
@@ -619,7 +622,7 @@ contract EnhancedDIDGovernor is
         uint256 proposalId,
         uint8 support,
         string calldata reason
-    ) public override nonReentrant whenNotPaused returns (uint256) {
+    ) public override(Governor, IGovernor) nonReentrant whenNotPaused returns (uint256) {
         
         return _castVote(proposalId, support, reason);
     }
@@ -627,19 +630,19 @@ contract EnhancedDIDGovernor is
     function _castVote(uint256 proposalId, uint8 support, string memory reason) 
         internal returns (uint256) {
         
-        if (hasVoted[proposalId][msg.sender]) {
+        if (_enhancedHasVoted[proposalId][msg.sender]) {
             revert InvalidProposal(proposalId, "Already voted");
         }
         
-        uint256 weight = token.getPriorVotes(msg.sender, proposalSnapshot(proposalId));
+        uint256 weight = token.getPastVotes(msg.sender, proposalSnapshot(proposalId));
         
         if (weight == 0) {
             revert InsufficientVotingPower(msg.sender, 1, 0);
         }
         
-        hasVoted[proposalId][msg.sender] = true;
+        _enhancedHasVoted[proposalId][msg.sender] = true;
         
-        uint256 votes = super.castVoteWithReason(proposalId, support, reason);
+        uint256 votes = super._castVote(proposalId, msg.sender, support, reason);
         
         emit VoteCastEnhanced(
             proposalId,
@@ -652,9 +655,8 @@ contract EnhancedDIDGovernor is
         
         // Check if quorum is reached
         uint256 currentQuorum = quorum(proposalSnapshot(proposalId));
-        uint256 totalVotes = proposalVotes(proposalId).forVotes + 
-                           proposalVotes(proposalId).againstVotes + 
-                           proposalVotes(proposalId).abstainVotes;
+        (uint256 againstVotes, uint256 forVotes, uint256 abstainVotes) = proposalVotes(proposalId);
+        uint256 totalVotes = forVotes + againstVotes + abstainVotes;
         
         if (totalVotes >= currentQuorum) {
             emit QuorumReached(proposalId, totalVotes, currentQuorum, block.timestamp);
@@ -670,7 +672,7 @@ contract EnhancedDIDGovernor is
         uint256[] memory values,
         bytes[] memory calldatas,
         bytes32 descriptionHash
-    ) public payable override nonReentrant whenNotPaused {
+    ) public payable override(Governor, IGovernor) nonReentrant whenNotPaused returns (uint256) {
         uint256 proposalId = hashProposal(targets, values, calldatas, descriptionHash);
         
         ProposalDetail storage detail = proposalDetails[proposalId];
@@ -685,7 +687,7 @@ contract EnhancedDIDGovernor is
         
         detail.executed = true;
         
-        super.execute(targets, values, calldatas, descriptionHash);
+        uint256 executedId = super.execute(targets, values, calldatas, descriptionHash);
         
         emit ProposalExecutedEnhanced(
             proposalId,
@@ -694,6 +696,7 @@ contract EnhancedDIDGovernor is
             calldatas,
             block.timestamp
         );
+        return executedId;
     }
     
     function cancel(
@@ -701,7 +704,7 @@ contract EnhancedDIDGovernor is
         uint256[] memory values,
         bytes[] memory calldatas,
         bytes32 descriptionHash
-    ) public override nonReentrant {
+    ) public override(Governor, IGovernor) nonReentrant returns (uint256) {
         uint256 proposalId = hashProposal(targets, values, calldatas, descriptionHash);
         
         ProposalDetail storage detail = proposalDetails[proposalId];
@@ -712,7 +715,7 @@ contract EnhancedDIDGovernor is
         
         detail.cancelled = true;
         
-        super.cancel(targets, values, calldatas, descriptionHash);
+        uint256 cancelledId = super.cancel(targets, values, calldatas, descriptionHash);
         
         emit ProposalCancelledEnhanced(
             proposalId,
@@ -720,6 +723,7 @@ contract EnhancedDIDGovernor is
             "Cancelled by proposer",
             block.timestamp
         );
+        return cancelledId;
     }
     
     // ===== VIEW FUNCTIONS =====
@@ -749,7 +753,7 @@ contract EnhancedDIDGovernor is
     }
     
     function hasVotedOn(uint256 proposalId, address voter) external view returns (bool) {
-        return hasVoted[proposalId][voter];
+        return _enhancedHasVoted[proposalId][voter];
     }
     
     // ===== INTERNAL HELPERS =====
@@ -807,7 +811,7 @@ contract EnhancedDIDGovernor is
     function proposalThreshold()
         public
         view
-        override(IGovernor, GovernorSettings)
+        override(Governor, GovernorSettings)
         returns (uint256)
     {
         return super.proposalThreshold();
@@ -816,7 +820,7 @@ contract EnhancedDIDGovernor is
     function state(uint256 proposalId)
         public
         view
-        override(IGovernor, Governor, GovernorTimelockControl)
+        override(Governor, GovernorTimelockControl)
         returns (ProposalState)
     {
         return super.state(proposalId);
@@ -825,28 +829,57 @@ contract EnhancedDIDGovernor is
     function propose(
         address[] memory targets,
         uint256[] memory values,
-        string[] memory signatures,
         bytes[] memory calldatas,
         string memory description
     )
         public
-        override(IGovernor, Governor)
+        override(Governor, IGovernor)
         returns (uint256)
     {
-        return super.propose(targets, values, signatures, calldatas, description);
+        return super.propose(targets, values, calldatas, description);
     }
     
-    function castVoteBySig(
+    function _execute(
         uint256 proposalId,
-        uint8 support,
-        uint8 v,
-        bytes32 r,
-        bytes32 s
+        address[] memory targets,
+        uint256[] memory values,
+        bytes[] memory calldatas,
+        bytes32 descriptionHash
     )
-        public
-        override(IGovernor, Governor)
+        internal
+        override(Governor, GovernorTimelockControl)
+    {
+        super._execute(proposalId, targets, values, calldatas, descriptionHash);
+    }
+    
+    function _cancel(
+        address[] memory targets,
+        uint256[] memory values,
+        bytes[] memory calldatas,
+        bytes32 descriptionHash
+    )
+        internal
+        override(Governor, GovernorTimelockControl)
         returns (uint256)
     {
-        return super.castVoteBySig(proposalId, support, v, r, s);
+        return super._cancel(targets, values, calldatas, descriptionHash);
+    }
+    
+    function _executor()
+        internal
+        view
+        override(Governor, GovernorTimelockControl)
+        returns (address)
+    {
+        return super._executor();
+    }
+
+    function supportsInterface(bytes4 interfaceId)
+        public
+        view
+        override(Governor, GovernorTimelockControl, AccessControl)
+        returns (bool)
+    {
+        return super.supportsInterface(interfaceId);
     }
 }

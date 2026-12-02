@@ -130,7 +130,7 @@ class TestHelper {
 
         // Set up contract relationships
         await didRegistry.setStateRecoveryContract(stateRecovery.address);
-        await stateRecovery.setTargetContracts(didRegistry.address, ethers.constants.AddressZero);
+        await stateRecovery.setTargetContracts(didRegistry.address, didRegistry.address);
         await recoveryGovernance.connect(governor).authorizeContract(stateRecovery.address);
         
         // Grant recovery contract permissions

@@ -57,8 +57,8 @@ contract ProxyAdmin is Ownable {
             require(msg.sender == owner(), "Only owner can upgrade");
         }
         
-        address oldImplementation = proxy.implementation();
-        proxy.upgradeTo(newImplementation);
+        address oldImplementation = ITransparentUpgradeableProxy(address(proxy)).implementation();
+        ITransparentUpgradeableProxy(address(proxy)).upgradeTo(newImplementation);
         emit ProxyUpgraded(address(proxy), oldImplementation, newImplementation);
     }
     
@@ -82,8 +82,8 @@ contract ProxyAdmin is Ownable {
             require(msg.sender == owner(), "Only owner can upgrade");
         }
         
-        address oldImplementation = proxy.implementation();
-        proxy.upgradeToAndCall{value: msg.value}(newImplementation, data);
+        address oldImplementation = ITransparentUpgradeableProxy(address(proxy)).implementation();
+        ITransparentUpgradeableProxy(address(proxy)).upgradeToAndCall{value: msg.value}(newImplementation, data);
         emit ProxyUpgraded(address(proxy), oldImplementation, newImplementation);
     }
     
@@ -95,7 +95,7 @@ contract ProxyAdmin is Ownable {
     function getProxyImplementation(
         TransparentUpgradeableProxy proxy
     ) external view returns (address) {
-        return proxy.implementation();
+        return ITransparentUpgradeableProxy(address(proxy)).implementation();
     }
     
     /**
@@ -106,6 +106,6 @@ contract ProxyAdmin is Ownable {
     function getProxyAdmin(
         TransparentUpgradeableProxy proxy
     ) external view returns (address) {
-        return proxy.admin();
+        return ITransparentUpgradeableProxy(address(proxy)).admin();
     }
 }
