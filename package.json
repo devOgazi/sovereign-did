@@ -1,7 +1,11 @@
 {
-  "name": "decentralized-identity-did-test-suite",
+  "name": "sovereign-did",
   "version": "1.0.0",
   "description": "Comprehensive test suite for Decentralized Identity DID contracts",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devOgazi/sovereign-did.git"
+  },
   "main": "index.js",
   "scripts": {
     "test": "npx hardhat test",

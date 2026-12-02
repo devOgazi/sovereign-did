@@ -1058,8 +1058,8 @@ Monitor key log patterns:
 
 ```bash
 # Clone repository
-git clone https://github.com/your-org/Decentralized-Identity-DID-.git
-cd Decentralized-Identity-DID-
+git clone https://github.com/devOgazi/sovereign-did.git
+cd sovereign-did
 
 # Install dependencies
 npm install

@@ -274,7 +274,7 @@ const Contracts = () => {
                     variant="outlined"
                     fullWidth
                     startIcon={<Code aria-hidden="true" />}
-                    href="https://github.com/yourusername/stellar-did-platform/blob/main/contracts/stellar/DIDContract.js"
+                    href="https://github.com/devOgazi/sovereign-did/blob/main/contracts/stellar/DIDContract.js"
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="View contract source code on GitHub (opens in new tab)"

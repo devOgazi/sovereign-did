@@ -70,8 +70,8 @@ This project implements a **production-ready DID Registry** with advanced featur
 ### Setup
 ```bash
 # Clone the repository
-git clone https://github.com/olaleyeolajide81-sketch/Decentralized-Identity-DID-
-cd Decentralized-Identity-DID-
+git clone https://github.com/devOgazi/sovereign-did.git
+cd sovereign-did
 
 # Install dependencies
 npm install

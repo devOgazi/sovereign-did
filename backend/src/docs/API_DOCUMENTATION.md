@@ -1100,7 +1100,7 @@ const { data } = await client.query({
 ### Reporting Issues
 
 Report bugs and feature requests at:
-https://github.com/stellar-did/platform/issues
+https://github.com/devOgazi/sovereign-did/issues
 
 ### Status Page
 

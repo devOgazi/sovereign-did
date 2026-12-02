@@ -9,7 +9,7 @@ const options = {
       description: 'API for managing Decentralized Identifiers (DIDs) and Verifiable Credentials on the Stellar blockchain',
       contact: {
         name: 'API Support',
-        url: 'https://github.com/elizabetheonoja-art/Decentralized-Identity-DID-',
+        url: 'https://github.com/devOgazi/sovereign-did',
       },
     },
     servers: [
