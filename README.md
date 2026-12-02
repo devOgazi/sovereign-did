@@ -1,258 +1,339 @@
-# Decentralized Identity DID Registry
+# Sovereign DID
 
-A comprehensive self-sovereign identity platform where users control their personal data without relying on centralized services.
+[![Deploy, Test & Verify](https://github.com/devOgazi/sovereign-did/actions/workflows/deploy.yml/badge.svg)](https://github.com/devOgazi/sovereign-did/actions/workflows/deploy.yml)
+[![Security Scan](https://github.com/devOgazi/sovereign-did/actions/workflows/security-scan.yml/badge.svg)](https://github.com/devOgazi/sovereign-did/actions/workflows/security-scan.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 🚀 Overview
+**Sovereign DID** is a full-stack, cross-chain **Self-Sovereign Identity (SSI)** and **Decentralized Identity (DID)** platform spanning **Ethereum/EVM** and **Stellar**. It provides ERC-725/735-compliant smart contracts, verifiable credentials, fine-grained Role-Based Access Control (RBAC), UUPS upgradeability with on-chain governance, state recovery, a Node.js REST & GraphQL microservice, a React web application, an observability stack, and a Python SDK.
 
-This project implements a **production-ready DID Registry** with advanced features addressing critical enterprise requirements:
+---
 
-### ✅ Issues Resolved
-- **#140**: Enhanced RBAC with fine-grained permissions
-- **#139**: Upgradeable contract pattern with proxy
-- **#138**: Gas optimization for 30%+ reduction
+## Table of Contents
 
-### 🏗️ Architecture
+- [Architecture](#-architecture)
+- [Key Features](#-key-features)
+- [Repository Structure](#-repository-structure)
+- [Prerequisites](#-prerequisites)
+- [Quick Start](#-quick-start)
+- [Configuration & Environment Variables](#-configuration--environment-variables)
+- [Smart Contract Deployment & Verification](#-smart-contract-deployment--verification)
+- [Usage Examples](#-usage-examples)
+- [Testing & CI/CD](#-testing--cicd)
+- [Documentation Index](#-documentation-index)
+- [Security](#-security)
+- [Contributing](#-contributing)
+- [License](#-license)
+
+---
+
+## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                IntegratedDIDRegistry                       │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────┐  ┌─────────────────┐  ┌──────────────┐ │
-│  │ Enhanced RBAC   │  │ Upgradeability  │  │ Gas Optimize │ │
-│  │                 │  │                 │  │              │ │
-│  │ • Hierarchical  │  │ • UUPS Proxy    │  │ • Packed     │ │
-│  │ • Fine-grained  │  │ • Time-delayed  │  │   Structs    │ │
-│  │ • Time-based    │  │ • Multi-sig     │  │ • Batch Ops  │ │
-│  │ • Emergency     │  │ • Emergency     │  │ • Lazy Load  │ │
-│  └─────────────────┘  └─────────────────┘  └──────────────┘ │
-└─────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────┐
+│                              Sovereign DID                                │
+├───────────────────────┬──────────────────────────┬────────────────────────┤
+│   Frontend (React)    │   Backend Microservice   │    Observability       │
+│   frontend/ (:3000)   │   backend/ (:3001)       │    monitoring/         │
+│                       │                          │                        │
+│ • Material UI & i18n  │ • Express REST & GraphQL │ • Prometheus           │
+│ • Freighter Wallet    │ • WebSockets & Swagger   │ • Grafana Dashboards   │
+│ • QR Scanner/Generator│ • Redis Cache & Bull Jobs│ • Alertmanager         │
+│ • PWA Service Worker  │ • MongoDB & Rate Limits  │ • OpenTelemetry Traces │
+└───────────┬───────────┴────────────┬─────────────┴────────────────────────┘
+            │                        │
+            └────────────┬───────────┘
+                         ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│                         Blockchain & Smart Contracts                      │
+├────────────────────────────────────┬──────────────────────────────────────┤
+│        Ethereum / EVM (Hardhat)    │              Stellar                 │
+│        contracts/                  │              contracts/stellar/      │
+│                                    │                                      │
+│ • IntegratedDIDRegistry (UUPS)     │ • DIDContract.js (Stellar SDK)       │
+│ • EthereumDIDRegistry (ERC-725/735)│ • Cross-Chain Bridge Support         │
+│ • EnhancedAccessControl (RBAC)     │ • Soroban Rust Contracts (contracts/ │
+│ • DIDGovernor / Timelock / Token   │   rust/)                             │
+│ • StateRecovery & RecoveryGov      │                                      │
+└────────────────────────────────────┴──────────────────────────────────────┘
 ```
+
+---
 
 ## 🌟 Key Features
 
-### 🔐 Enhanced Access Control (Issue #140)
-- **Hierarchical Roles**: Admin, Governor, Issuer, Validator, User, Auditor
-- **Fine-Grained Permissions**: 40+ specific permission combinations
-- **Time-Based Access**: Set expiration dates for permissions
-- **Emergency Override**: Controlled emergency access mechanisms
-- **Complete Audit Trail**: Track all permission changes and access
+### Smart Contracts (`contracts/`)
+- **ERC-725 & ERC-735 Identity Standards:** On-chain DID documents, key/data management, and verifiable claims via `EthereumDIDRegistry`, `StellarDIDRegistry`, and `IntegratedDIDRegistry`.
+- **Enhanced RBAC (`EnhancedAccessControl`):** Hierarchical roles (`ADMIN`, `GOVERNOR`, `ISSUER`, `VALIDATOR`, `USER`, `AUDITOR`), fine-grained resource/operation permissions, time-bound access expiration, and emergency overrides.
+- **Upgradeability & State Migration (`contracts/proxy/`):** UUPS upgradeable contracts (`DIDProxy`, `EnhancedProxy`, `UpgradeableStellarDIDRegistry`, `UpgradeableProxyFactory`), `ProxyAdmin`, and `StateMigration` for safe upgrades.
+- **Gas Optimization & Batching (`contracts/optimized/`):** Packed storage structs, assembly-level optimizations, Merkle proof verification, and batch DID/credential operations (`GasOptimizedDIDRegistry`, `UltraGasOptimizedDIDRegistry`).
+- **On-Chain Governance (`contracts/governance/`):** `DIDGovernor` / `EnhancedDIDGovernor`, `DIDTimelock`, `DIDGovernanceToken` (ERC20Votes + ERC20Permit), and `GovernanceProxy`.
+- **State Recovery (`StateRecovery`, `RecoveryGovernance`):** Governance-approved snapshots and emergency recovery workflows.
 
-### 🔄 Advanced Upgradeability (Issue #139)
-- **UUPS Proxy Pattern**: Gas-efficient upgradeable contracts
-- **Governance Integration**: Community-driven upgrade process
-- **Time-Delayed Upgrades**: 24-hour minimum delay for security
-- **Multi-Signature Authorization**: Multiple approvals required
-- **State Migration**: Seamless data preservation during upgrades
+### Backend Microservice (`backend/` & `src/`)
+- **REST, GraphQL & WebSockets:** Express API (`/api/v1`), Apollo GraphQL endpoint, real-time WebSocket updates, and interactive Swagger/OpenAPI documentation.
+- **Resilience & Performance:** Redis-backed caching and distributed rate limiting (`express-rate-limit` + `rate-limit-redis`), Bull background job queues, `opossum` circuit breakers, OpenTelemetry tracing, and Winston structured logging.
 
-### ⛡ Gas Optimization (Issue #138)
-- **30%+ Gas Reduction**: Significant cost savings across all operations
-- **Batch Operations**: Up to 50% savings for bulk operations
-- **Optimized Storage**: Packed structs and efficient data layout
-- **Performance Monitoring**: Real-time gas usage tracking
+### Frontend Web Application (`frontend/`)
+- **React 18 + Material UI:** Dashboard for managing DIDs, issuing/verifying/sharing credentials, and inspecting contracts.
+- **Wallet & Mobile UX:** Stellar Freighter wallet integration, QR code generation & scanning (`qrcode`, `html5-qrcode`), internationalization (`i18next`), and offline PWA support.
 
-## 📊 Performance Metrics
+### Python SDK (`client.py`, `setup.py`)
+- **`StellarDIDClient`:** Lightweight Python client for interacting with the Sovereign DID REST API.
 
-| Operation | Baseline Gas | Optimized Gas | Reduction |
-|-----------|--------------|---------------|-----------|
-| DID Creation | ~120,000 | ~84,000 | **30%** |
-| DID Update | ~80,000 | ~56,000 | **30%** |
-| Credential Issue | ~100,000 | ~65,000 | **35%** |
-| Batch DID (10) | ~1,200,000 | ~600,000 | **50%** |
-| Batch Credentials (10) | ~1,000,000 | ~500,000 | **50%** |
+---
 
-## 🛠️ Installation
+## 📁 Repository Structure
 
-### Prerequisites
-- Node.js >= 16.0.0
-- Hardhat >= 2.0.0
-- Git
+```text
+sovereign-did/
+├── .github/workflows/       # CI/CD workflows (deploy.yml, security-scan.yml)
+├── backend/                 # Express + GraphQL + WebSocket microservice
+│   └── src/                 # Routes, services, models, workers, Swagger, docs
+├── contracts/               # Solidity smart contracts (Hardhat) & Stellar JS/Rust
+│   ├── access/              # EnhancedAccessControl (RBAC)
+│   ├── ethereum/            # EthereumDIDRegistry
+│   ├── governance/          # DIDGovernor, DIDTimelock, DIDGovernanceToken
+│   ├── interfaces/          # IERC725, IERC735
+│   ├── optimized/           # Gas-optimized & enhanced DID registries
+│   ├── proxy/               # UUPS proxies, ProxyAdmin, StateMigration
+│   ├── stellar/             # Stellar DIDContract.js
+│   └── test/                # Contract-specific test suites
+├── deployments/             # Deployment records and network artifacts README
+├── docs/                    # Architecture, storage, and upgradeability reports
+├── examples/                # Usage scripts (examples/usage.js)
+├── frontend/                # React 18 + Material UI web application
+├── monitoring/              # Prometheus, Grafana, and Alertmanager configs
+├── scripts/                 # Hardhat, Rust/Soroban, and CSP deployment/verify scripts
+├── src/                     # Core DID, Stellar, batch, cache, and sharing services
+├── test/                    # Hardhat JS & Foundry Solidity tests
+├── client.py                # Python SDK client (StellarDIDClient)
+├── docker-compose.yml       # Full-stack containers (backend, frontend, Redis, Mongo, Nginx)
+├── docker-compose.monitoring.yml # Prometheus, Grafana & Alertmanager stack
+├── hardhat.config.js        # Hardhat & Solidity 0.8.19 (viaIR) configuration
+└── package.json             # Root smart contract & tooling dependencies
+```
 
-### Setup
+---
+
+## 📋 Prerequisites
+
+- **Node.js:** `>= 18.0.0` (Node 20/22 LTS recommended) and **npm**
+- **Git**
+- **Docker & Docker Compose** (optional, for running the full stack + Redis + MongoDB + monitoring)
+- **Python >= 3.7** (optional, for the Python SDK)
+
+---
+
+## 🚀 Quick Start
+
+### 1. Clone the Repository
+
 ```bash
-# Clone the repository
 git clone https://github.com/devOgazi/sovereign-did.git
 cd sovereign-did
+```
 
-# Install dependencies
+### 2. Smart Contracts (Hardhat)
+
+```bash
+# Install root dependencies
 npm install
 
-# Compile contracts
+# Compile all Solidity contracts
 npx hardhat compile
 
-# Run tests
+# Run Hardhat tests
 npx hardhat test
 ```
 
-## 🚀 Deployment
+### 3. Backend Microservice (`backend/`)
 
-### Local Deployment
 ```bash
-# Deploy to local network
-npx hardhat run scripts/deploy.js --network localhost
+cd backend
+npm install --legacy-peer-deps
+
+# Configure environment variables (from repo root .env.example)
+cp ../.env.example .env
+
+# Start development server on http://localhost:3001
+npm run dev
 ```
 
-### Testnet Deployment
-```bash
-# Deploy to Goerli testnet
-npx hardhat run scripts/deploy.js --network goerli
+### 4. Frontend Application (`frontend/`)
 
+```bash
+cd frontend
+npm install --legacy-peer-deps
+
+# Start development server on http://localhost:3000
+npm start
+```
+
+### 5. Full Stack with Docker Compose (Optional)
+
+```bash
+# Start backend, frontend, Redis, MongoDB, and Nginx
+docker compose up -d
+
+# Start Prometheus, Grafana, and Alertmanager monitoring stack
+docker compose -f docker-compose.monitoring.yml up -d
+```
+
+---
+
+## 🔧 Configuration & Environment Variables
+
+Copy [`.env.example`](.env.example) to `.env` and update values for your environment:
+
+| Variable | Description | Default / Example |
+|---|---|---|
+| `STELLAR_NETWORK` | Target Stellar network (`TESTNET` or `PUBLIC`) | `TESTNET` |
+| `STELLAR_HORIZON_URL` | Stellar Horizon RPC endpoint | `https://horizon-testnet.stellar.org` |
+| `STELLAR_PASSPHRASE` | Stellar network passphrase | `Test SDF Network ; September 2015` |
+| `DID_METHOD` | Active DID method identifier | `stellar` |
+| `DID_REGISTRY_PUBLIC_KEY` | Stellar registry account public key | `YOUR_REGISTRY_PUBLIC_KEY` |
+| `BACKEND_PORT` | Backend microservice port | `3001` |
+| `FRONTEND_URL` | Allowed CORS origin for the frontend | `http://localhost:3000` |
+| `JWT_SECRET` | Secret key for JWT signing | *change in production* |
+| `REDIS_URL` | Redis connection string for caching & rate limiting | `redis://localhost:6379` |
+| `RATE_LIMIT_ENABLE_REDIS` | Enable Redis-backed distributed rate limiting | `true` |
+| `DID_CACHE_TTL` / `CREDENTIAL_CACHE_TTL` | Cache TTL in seconds | `300` |
+
+For **Ethereum / Hardhat** deployments (`hardhat.config.js`), configure:
+
+| Variable | Description |
+|---|---|
+| `PRIVATE_KEY` | Deployer wallet private key |
+| `SEPOLIA_URL` | Sepolia JSON-RPC URL |
+| `MAINNET_URL` | Ethereum Mainnet JSON-RPC URL |
+| `ETHERSCAN_API_KEY` | Etherscan API key for contract verification |
+| `REPORT_GAS` | Set to `true` to enable Hardhat gas reporting |
+
+---
+
+## 📦 Smart Contract Deployment & Verification
+
+### Local Hardhat Node
+
+```bash
+# Terminal 1: start local EVM node
+npm run node
+
+# Terminal 2: deploy contracts locally
+npm run deploy:local
+```
+
+### Sepolia Testnet & Mainnet
+
+```bash
 # Deploy to Sepolia testnet
-npx hardhat run scripts/deploy.js --network sepolia
-```
+npm run deploy:testnet
 
-### Mainnet Deployment
-```bash
-# Deploy to Ethereum mainnet
+# Verify deployed contracts on Etherscan
+npm run deploy:verify -- --network sepolia
+
+# Deploy to Ethereum Mainnet
 npx hardhat run scripts/deploy.js --network mainnet
 ```
 
+Additional deployment scripts are available in `scripts/`:
+- `scripts/deploy-governance.js` — deploys governance token, timelock, governor, and governance proxy
+- `scripts/deploy-upgradeable-pattern.js` — deploys the UUPS upgradeable registry pattern
+- `scripts/deploy-rust-contracts.js` — deploys Soroban Rust contracts on Stellar
+
+---
+
 ## 📖 Usage Examples
 
-### Creating a DID
+### Smart Contracts (`IntegratedDIDRegistry` & `EnhancedAccessControl`)
+
 ```javascript
 const integratedRegistry = await ethers.getContractAt("IntegratedDIDRegistry", registryAddress);
 
-// Create DID with enhanced permissions and gas optimization
+// Create a DID with integrated RBAC and gas optimization
 await integratedRegistry.createDIDIntegrated(
   "did:ethereum:0x1234567890123456789012345678901234567890",
-  "0x04abc123def456ghi789jkl012mno345pqr678stu901vwx234yz567abc890def123",
+  "0x04abc123def456...",
   "https://did.example.com/endpoint"
 );
-```
 
-### Batch Operations
-```javascript
-// Batch create DIDs for maximum gas efficiency
-const dids = ["did1", "did2", "did3"];
-const publicKeys = ["key1", "key2", "key3"];
-const serviceEndpoints = ["endpoint1", "endpoint2", "endpoint3"];
-
-await integratedRegistry.batchCreateDIDsIntegrated(dids, publicKeys, serviceEndpoints);
-```
-
-### Role Management
-```javascript
-const accessControl = await ethers.getContractAt("EnhancedAccessControl", accessControlAddress);
-
-// Grant issuer role to address
-await accessControl.grantRole(await accessControl.ROLE_ISSUER(), issuerAddress);
-
-// Set fine-grained permissions
-await accessControl.grantPermission(
-  await accessControl.ROLE_ISSUER(),
-  ResourceType.CREDENTIAL,
-  OperationType.CREATE,
-  0, // No expiration
-  "" // No condition
+// Batch create DIDs
+await integratedRegistry.batchCreateDIDsIntegrated(
+  ["did:ethereum:0x111...", "did:ethereum:0x222..."],
+  ["0xkey1", "0xkey2"],
+  ["https://did.example.com/1", "https://did.example.com/2"]
 );
 ```
 
-### Upgrade Management
-```javascript
-// Propose upgrade with governance controls
-await integratedRegistry.proposeIntegratedUpgrade(
-  newImplementationAddress,
-  "Upgrade to version 2.0",
-  false, // Not emergency
-  24 * 60 * 60 // 24-hour delay
-);
-```
+### Python SDK (`client.py`)
 
-## 🧪 Testing
-
-### Run All Tests
 ```bash
+pip install -e .
+```
+
+```python
+from client import StellarDIDClient
+
+client = StellarDIDClient(api_url="http://localhost:3001/api/v1")
+did_doc = client.get_did("did:stellar:G...")
+```
+
+---
+
+## 🧪 Testing & CI/CD
+
+### Local Tests
+
+```bash
+# Smart contracts: compile & run tests
+npx hardhat compile
 npx hardhat test
-```
-
-### Run Specific Test Suites
-```bash
-# RBAC tests
-npx hardhat test test/EnhancedAccessControl.test.js
-
-# Upgradeability tests
-npx hardhat test test/EnhancedProxy.test.js
-
-# Gas optimization tests
-npx hardhat test test/GasOptimizedDIDRegistry.test.js
-
-# Integration tests
-npx hardhat test test/IntegratedDIDRegistry.test.js
-```
-
-### Test Coverage
-```bash
+npx hardhat test contracts/test/EnhancedAccessControl.test.js
 npx hardhat coverage
+
+# Backend tests (Jest)
+cd backend && npm test
+
+# Frontend tests & lint
+cd frontend && npm test && npm run lint
 ```
 
-## 📚 Documentation
+### GitHub Actions Workflows
 
-- [Issues Solution Summary](docs/ISSUES_SOLUTION_SUMMARY.md) - Comprehensive solution overview
-- [API Reference](docs/API_REFERENCE.md) - Detailed API documentation
-- [Security Guide](docs/SECURITY.md) - Security considerations and best practices
-- [Migration Guide](docs/MIGRATION.md) - How to migrate from existing systems
+- **[Deploy, Test & Verify](.github/workflows/deploy.yml):** Runs `npm ci`, `npx hardhat compile`, `npx hardhat test`, and `npx hardhat coverage` on pushes and PRs to `main`/`master`. Testnet deployment (`deploy-testnet`) runs on manual `workflow_dispatch` using repository `testnet` environment secrets (`PRIVATE_KEY`, `SEPOLIA_URL`, `ETHERSCAN_API_KEY`).
+- **[Security Scan](.github/workflows/security-scan.yml):** Runs `npm audit --audit-level=high` for both `backend/` and `frontend/` on pushes, PRs, and a weekly Monday schedule.
 
-## 🔧 Configuration
+---
 
-### Environment Variables
-```bash
-# Create .env file
-cp .env.example .env
+## 📚 Documentation Index
 
-# Edit with your configuration
-PRIVATE_KEY=your_private_key
-INFURA_PROJECT_ID=your_infura_project_id
-ETHERSCAN_API_KEY=your_etherscan_api_key
-```
+| Category | Document |
+|---|---|
+| **Overview & Guides** | [Comprehensive Features Guide](COMPREHENSIVE_FEATURES_GUIDE.md) · [Implementation Guide](IMPLEMENTATION_GUIDE.md) · [Issues Solution Summary](docs/ISSUES_SOLUTION_SUMMARY.md) |
+| **API & Integration** | [Backend API Documentation](backend/src/docs/API_DOCUMENTATION.md) · [Cross-Chain Bridge](CROSS_CHAIN_BRIDGE.md) |
+| **Architecture & Governance** | [Governance Setup](GOVERNANCE_SETUP.md) · [Proxy Implementation](PROXY_IMPLEMENTATION.md) · [Upgradeable Pattern Guide](docs/UPGRADEABLE_PATTERN_GUIDE.md) |
+| **Performance & Gas** | [Gas Optimization Analysis](GAS_OPTIMIZATION_ANALYSIS.md) · [Storage Optimization Report](docs/StorageOptimizationReport.md) · [Batch Operations](BATCH_OPERATIONS.md) · [Fee Estimation](FEE_ESTIMATION_FEATURE.md) · [Credential Performance](CREDENTIAL_PERFORMANCE_OPTIMIZATION.md) |
+| **Security & Operations** | [Security Policy](SECURITY.md) · [CSP Implementation](CSP_IMPLEMENTATION.md) · [Error Handling](ERROR_HANDLING.md) · [Performance Monitoring](PERFORMANCE_MONITORING_GUIDE.md) |
+| **Testing & Credentials** | [Testing Guide](README_TESTING.md) · [Test Coverage Analysis](TEST_COVERAGE_ANALYSIS.md) · [Credential Sharing](CREDENTIAL_SHARING_FEATURE.md) |
 
-### Network Configuration
-```javascript
-// hardhat.config.js
-module.exports = {
-  networks: {
-    mainnet: {
-      url: `https://mainnet.infura.io/v3/${process.env.INFURA_PROJECT_ID}`,
-      accounts: [process.env.PRIVATE_KEY]
-    },
-    goerli: {
-      url: `https://goerli.infura.io/v3/${process.env.INFURA_PROJECT_ID}`,
-      accounts: [process.env.PRIVATE_KEY]
-    }
-  }
-};
-```
+---
+
+## 🛡️ Security
+
+Please review [SECURITY.md](SECURITY.md) for security policies and vulnerability reporting instructions.
+
+---
 
 ## 🤝 Contributing
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
+3. Commit your changes (`git commit -m 'feat: add amazing feature'`)
 4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Development Guidelines
-- Follow Solidity best practices
-- Maintain test coverage above 95%
-- Document all public functions
-- Use semantic versioning
-- Ensure gas efficiency
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🏆 Acknowledgments
-
-- [OpenZeppelin](https://openzeppelin.com/) for secure contract libraries
-- [Hardhat](https://hardhat.org/) for development framework
-- [Ethereum](https://ethereum.org/) for the underlying platform
-
-## 📞 Support
-
-- 📧 Email: support@did-registry.com
-- 💬 Discord: [Join our Discord](https://discord.gg/did-registry)
-- 🐦 Twitter: [@DIDRegistry](https://twitter.com/DIDRegistry)
+5. Open a Pull Request or report issues via [GitHub Issues](https://github.com/devOgazi/sovereign-did/issues)
 
 ---
 
-**Built with ❤️ for the decentralized identity community**
+## 📄 License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
