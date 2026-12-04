@@ -32,8 +32,8 @@ StellarSDK.Network.useTestNetwork();
 if (process.env.STELLAR_NETWORK === "PUBLIC") {
   StellarSDK.Network.usePublicNetwork();
 }
-const redisClient = require("./config/redis"); 
-app.set("redisClient", redisClient);
+const cacheService = require("./services/cacheService");
+app.set("redisClient", cacheService.client);
 
 // Routes
 app.use("/api/did", didRoutes);
@@ -53,7 +53,7 @@ app.get("/", (req, res) => {
       credentials: "/api/credentials",
       batch: "/api/batch",
       sharing: "/api/sharing",
-      health: "/health",
+      health: "/api/health",
     },
   });
 });
@@ -71,12 +71,14 @@ app.use((req, res) => {
 // Global error handler
 app.use(errorHandler);
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`🚀 Stellar DID Platform running on port ${PORT}`);
-  console.log(`📡 Network: ${process.env.STELLAR_NETWORK || "TESTNET"}`);
-  console.log(`🌐 Horizon: ${process.env.STELLAR_HORIZON_URL}`);
-  console.log(`🔗 API: http://localhost:${PORT}/api`);
-});
+// Start server when executed directly
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Stellar DID Platform running on port ${PORT}`);
+    console.log(`📡 Network: ${process.env.STELLAR_NETWORK || "TESTNET"}`);
+    console.log(`🌐 Horizon: ${process.env.STELLAR_HORIZON_URL}`);
+    console.log(`🔗 API: http://localhost:${PORT}/api`);
+  });
+}
 
 module.exports = app;

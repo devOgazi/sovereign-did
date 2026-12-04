@@ -1,7 +1,13 @@
 // src/routes/health.js
 const express = require("express");
-const mongoose = require("mongoose");
 const StellarSDK = require("stellar-sdk");
+
+let mongoose = null;
+try {
+  mongoose = require("mongoose");
+} catch (err) {
+  mongoose = null;
+}
 
 const router = express.Router();
 
@@ -16,8 +22,12 @@ router.get("/", async (req, res) => {
 
   // 🟢 MongoDB
   try {
-    const dbState = mongoose.connection.readyState;
-    health.services.database = dbState === 1 ? "connected" : "disconnected";
+    if (!mongoose) {
+      health.services.database = "not_configured";
+    } else {
+      const dbState = mongoose.connection.readyState;
+      health.services.database = dbState === 1 ? "connected" : "disconnected";
+    }
   } catch (err) {
     health.services.database = "error";
   }
@@ -25,9 +35,13 @@ router.get("/", async (req, res) => {
   // 🟢 Redis
   try {
     const redis = req.app.get("redisClient");
-    if (redis) {
-      await redis.ping();
-      health.services.redis = "connected";
+    if (redis && typeof redis.ping === "function") {
+      if (redis.isOpen === false) {
+        health.services.redis = "disconnected";
+      } else {
+        await redis.ping();
+        health.services.redis = "connected";
+      }
     } else {
       health.services.redis = "not_configured";
     }
