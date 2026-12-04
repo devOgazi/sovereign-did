@@ -1,7 +1,7 @@
 const rateLimit = require("express-rate-limit");
 const RedisStore = require("rate-limit-redis");
 const Redis = require("redis");
-const { logger } = require("./logger");
+const logger = require("./logger");
 
 // Redis client for distributed rate limiting
 let redisClient;
@@ -46,49 +46,8 @@ const initializeRedis = async () => {
   }
 };
 
-// Redis client for distributed rate limiting
-// Temporarily disabled for testing
-// let redisClient;
-
-// const initializeRedis = async () => {
-//   try {
-//     redisClient = Redis.createClient({
-//       url: process.env.REDIS_URL || 'redis://localhost:6379',
-//       retry_strategy: (options) => {
-//         if (options.error && options.error.code === 'ECONNREFUSED') {
-//           logger.error('Redis server connection refused');
-//           return new Error('Redis server connection refused');
-//         }
-//         if (options.total_retry_time > 1000 * 60 * 60) {
-//           logger.error('Redis retry time exhausted');
-//           return new Error('Retry time exhausted');
-//         }
-//         if (options.attempt > 10) {
-//           logger.error('Redis retry attempts exhausted');
-//           return undefined;
-//         }
-//         return Math.min(options.attempt * 100, 3000);
-//       }
-//     });
-
-// redisClient.on('error', (err) => {
-//   logger.error('Redis Client Error:', err);
-// });
-
-// redisClient.on('connect', () => {
-//   logger.info('Redis client connected');
-// });
-
-// await redisClient.connect();
-// return redisClient;
-//   } catch (error) {
-//   logger.warn('Redis connection failed, falling back to memory store:', error.message);
-//   return null;
-// }
-// };
-
-// Initialize Redis on module load if enabled
-if (process.env.RATE_LIMIT_ENABLE_REDIS !== "false") {
+// Initialize Redis on module load if enabled outside test environments
+if (process.env.NODE_ENV !== "test" && process.env.RATE_LIMIT_ENABLE_REDIS !== "false") {
   initializeRedis();
 } else {
   logger.info("Redis rate limiting disabled, using memory store");

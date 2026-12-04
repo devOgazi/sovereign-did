@@ -1,5 +1,5 @@
 const sessionService = require('../services/sessionService');
-const { logger } = require('./logger');
+const logger = require('./logger');
 
 /**
  * Authentication Middleware
