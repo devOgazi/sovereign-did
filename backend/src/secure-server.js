@@ -1,11 +1,18 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./swagger');
 const { smartRateLimiter } = require("./middleware/rateLimiter");
+const { requestContextMiddleware } = require('./middleware/requestContext');
+const errorHandler = require('./middleware/errorHandler');
+const { connectDatabase, disconnectDatabase, getConnectionPoolStats } = require('./utils/database');
 require('dotenv').config();
 
-// Initialize job queue workers
-require('./workers');
+// Initialize job queue workers outside of test runs
+if (process.env.NODE_ENV !== 'test') {
+  require('./workers');
+}
 
 const app = express();
 
@@ -117,13 +124,7 @@ app.get('/api/v1/analytics/dashboard', async (req, res) => {
   }
 });
 
-// Error tracking middleware
-// app.use(metricsMiddleware.errorTracker());
-
-// Error handling middleware
-app.use(errorHandler);
-
-// 404 handler
+// 404 handler (must precede errorHandler)
 app.use('*', (req, res) => {
   res.status(404).json({
     success: false,
@@ -138,20 +139,33 @@ app.use('*', (req, res) => {
   });
 });
 
+// Error tracking middleware
+// app.use(metricsMiddleware.errorTracker());
+
+// Error handling middleware
+app.use(errorHandler);
+
+let server;
+
 // Graceful shutdown handling
 const gracefulShutdown = async (signal) => {
   console.log(`\n${signal} received. Starting graceful shutdown...`);
 
-  // Stop accepting new connections
-  server.close(async () => {
-    console.log('HTTP server closed');
-
-    // Close database connection
+  const finalizeShutdown = async () => {
     await disconnectDatabase();
-
     console.log('Graceful shutdown completed');
     process.exit(0);
-  });
+  };
+
+  if (server) {
+    // Stop accepting new connections
+    server.close(async () => {
+      console.log('HTTP server closed');
+      await finalizeShutdown();
+    });
+  } else {
+    await finalizeShutdown();
+  }
 
   // Force shutdown after 10 seconds
   setTimeout(() => {
@@ -169,7 +183,7 @@ const startServer = async () => {
     await connectDatabase();
 
     // Start HTTP server
-    const server = app.listen(PORT, () => {
+    server = app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
       console.log(`Environment: ${process.env.NODE_ENV}`);
       console.log(`CORS origin: ${process.env.FRONTEND_URL}`);
@@ -197,6 +211,10 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
+
+app.startServer = startServer;
 
 module.exports = app;
