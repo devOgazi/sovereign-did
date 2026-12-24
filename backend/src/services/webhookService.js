@@ -76,11 +76,16 @@ class WebhookService {
    * Verifies a webhook signature (for client-side use or testing)
    */
   verifySignature(payload, signature, secret) {
+    if (typeof signature !== 'string' || !signature || typeof secret !== 'string') {
+      return false;
+    }
     const expectedSignature = this.generateSignature(payload, secret);
-    return crypto.timingSafeEqual(
-      Buffer.from(signature),
-      Buffer.from(expectedSignature)
-    );
+    const sigBuf = Buffer.from(signature, 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+    if (sigBuf.length !== expBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(sigBuf, expBuf);
   }
 }
 

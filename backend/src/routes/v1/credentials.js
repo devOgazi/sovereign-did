@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const credentialService = require('../../services/credentialService');
 const presentationService = require('../../services/presentationService');
+const webhookService = require('../../services/webhookService');
 const { logger } = require('../../middleware');
 const { body, param, query, validationResult } = require('express-validator');
 
@@ -193,7 +194,13 @@ router.post('/issue',
     try {
       const credentialData = req.body;
       const credential = await credentialService.issueCredential(credentialData);
-      
+      webhookService.trigger('credential.issued', {
+        id: credential?.id,
+        issuer: credentialData.issuer,
+        subject: credentialData.subject,
+        credentialType: credentialData.credentialType,
+      }).catch(() => {});
+
       res.status(201).json({
         message: 'Credential issued successfully',
         credential
@@ -306,7 +313,8 @@ router.post('/revoke',
     try {
       const { credentialId } = req.body;
       const revokedCredential = await credentialService.revokeCredential(credentialId);
-      
+      webhookService.trigger('credential.revoked', { credentialId }).catch(() => {});
+
       res.json({
         message: 'Credential revoked successfully',
         credential: revokedCredential

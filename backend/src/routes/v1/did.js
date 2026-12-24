@@ -1,6 +1,7 @@
 const express = require('express');
 const StellarSdk = require('stellar-sdk');
 const didService = require('../../services/didService');
+const webhookService = require('../../services/webhookService');
 const authMiddleware = require('../../middleware/authMiddleware');
 const { logger } = require('../../middleware');
 
@@ -127,6 +128,8 @@ router.post('/', authMiddleware, async (req, res) => {
       serviceEndpoint,
     });
 
+    webhookService.trigger('did.created', { did, owner: req.user.id }).catch(() => {});
+
     return res.status(201).json({
       success: true,
       data: created,
@@ -164,6 +167,7 @@ router.put('/:did', authMiddleware, async (req, res) => {
     }
 
     const updated = await didService.updateDID(did, req.body || {});
+    webhookService.trigger('did.updated', { did, owner: req.user.id }).catch(() => {});
     return res.status(200).json({
       success: true,
       data: updated,
@@ -201,6 +205,7 @@ router.delete('/:did', authMiddleware, async (req, res) => {
     }
 
     const result = await didService.deactivateDID(did);
+    webhookService.trigger('did.deactivated', { did, owner: req.user.id }).catch(() => {});
     return res.status(200).json({
       success: true,
       data: result,
