@@ -115,3 +115,49 @@ class StellarDIDClient:
 
     def health_check(self) -> Any:
         return self._request("GET", "/health")
+
+    def request_auth_challenge(self, did: str) -> Any:
+        return self._request("POST", "/auth/challenge", json={"did": did})
+
+    def verify_auth_challenge(
+        self, did: str, challenge: str, signature: str
+    ) -> Any:
+        return self._request(
+            "POST",
+            "/auth/verify",
+            json={"did": did, "challenge": challenge, "signature": signature},
+        )
+
+    def logout(self, token: Optional[str] = None) -> Any:
+        headers = self._auth_headers(token)
+        return self._request("POST", "/auth/logout", headers=headers)
+
+    def generate_qr(self, payload: dict) -> Any:
+        return self._request("POST", "/qr/generate", json=payload)
+
+    def validate_qr(self, token: str) -> Any:
+        return self._request("POST", "/qr/validate", json={"token": token})
+
+    def get_credential_count(self, **filters: Any) -> Any:
+        return self._request("GET", "/credentials/count", params=filters)
+
+    def search_credentials(self, query: str, limit: int = 20) -> Any:
+        return self._request(
+            "GET", "/credentials/search", params={"q": query, "limit": limit}
+        )
+
+    def create_presentation(self, presentation_data: dict) -> Any:
+        return self._request("POST", "/credentials/present", json=presentation_data)
+
+    def verify_presentation(
+        self,
+        presentation: dict,
+        expected_challenge: Optional[str] = None,
+        expected_domain: Optional[str] = None,
+    ) -> Any:
+        body: Dict[str, Any] = {"presentation": presentation}
+        if expected_challenge is not None:
+            body["expectedChallenge"] = expected_challenge
+        if expected_domain is not None:
+            body["expectedDomain"] = expected_domain
+        return self._request("POST", "/credentials/verify-presentation", json=body)

@@ -162,3 +162,87 @@ def test_context_manager_closes_session():
         with client2:
             pass
         mock_close.assert_called_once()
+
+
+def test_auth_challenge_verify_and_logout():
+    client = StellarDIDClient(api_url="http://localhost:3001/api/v1", token="sess-tok")
+    with patch.object(
+        client.session, "request", return_value=make_response(json_data={"ok": True})
+    ) as mock_req:
+        client.request_auth_challenge("did:stellar:G123")
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/auth/challenge",
+            json={"did": "did:stellar:G123"},
+            timeout=30,
+        )
+
+        client.verify_auth_challenge("did:stellar:G123", "chal", "sig")
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/auth/verify",
+            json={"did": "did:stellar:G123", "challenge": "chal", "signature": "sig"},
+            timeout=30,
+        )
+
+        client.logout()
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/auth/logout",
+            headers={"Authorization": "Bearer sess-tok"},
+            timeout=30,
+        )
+
+
+def test_qr_credential_query_and_presentation_methods():
+    client = StellarDIDClient(api_url="http://localhost:3001/api/v1")
+    with patch.object(
+        client.session, "request", return_value=make_response(json_data={"ok": True})
+    ) as mock_req:
+        client.generate_qr({"type": "did", "did": "did:stellar:G123"})
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/qr/generate",
+            json={"type": "did", "did": "did:stellar:G123"},
+            timeout=30,
+        )
+
+        client.validate_qr("qr-tok")
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/qr/validate",
+            json={"token": "qr-tok"},
+            timeout=30,
+        )
+
+        client.get_credential_count(issuer="did:stellar:GISSUER")
+        mock_req.assert_called_with(
+            "GET",
+            "http://localhost:3001/api/v1/credentials/count",
+            params={"issuer": "did:stellar:GISSUER"},
+            timeout=30,
+        )
+
+        client.search_credentials("kyc", limit=10)
+        mock_req.assert_called_with(
+            "GET",
+            "http://localhost:3001/api/v1/credentials/search",
+            params={"q": "kyc", "limit": 10},
+            timeout=30,
+        )
+
+        client.create_presentation({"holderDid": "did:stellar:G123"})
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/credentials/present",
+            json={"holderDid": "did:stellar:G123"},
+            timeout=30,
+        )
+
+        client.verify_presentation({"type": ["VerifiablePresentation"]}, expected_challenge="c1")
+        mock_req.assert_called_with(
+            "POST",
+            "http://localhost:3001/api/v1/credentials/verify-presentation",
+            json={"presentation": {"type": ["VerifiablePresentation"]}, "expectedChallenge": "c1"},
+            timeout=30,
+        )
