@@ -1,3 +1,8 @@
+/**
+ * Standalone / Legacy Stellar DID Express API.
+ * Note: The primary production microservice (versioned `/api/v1` REST, GraphQL,
+ * WebSockets, MongoDB, Redis, and Bull queues) lives under `backend/src/`.
+ */
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");

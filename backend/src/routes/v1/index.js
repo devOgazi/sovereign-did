@@ -164,7 +164,7 @@ router.post('/contracts/sign-transaction', async (req, res) => {
 // API sub-routes
 router.use('/auth', require('./auth'));
 router.use('/analytics', require('./analytics'));
-// router.use('/bridge', require('./bridge')); // Temporarily disabled due to ContractService issue
+router.use('/bridge', require('./bridge'));
 // router.use('/contracts', require('./contracts')); // Temporarily disabled due to contractService issue
 router.use('/credentials', require('./credentials'));
 router.use('/did', require('./did'));
