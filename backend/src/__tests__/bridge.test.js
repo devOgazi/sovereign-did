@@ -1,5 +1,9 @@
 const request = require('supertest');
 
+jest.mock('../services/sessionService', () => ({
+  validateSession: jest.fn(),
+}));
+
 // Mock ethers to avoid real network calls
 jest.mock('ethers', () => {
   const mockWait = jest.fn().mockResolvedValue({ hash: '0xmocktxhash' });
@@ -51,14 +55,25 @@ jest.mock('../services/contractService', () => {
   }));
 });
 
+const sessionService = require('../services/sessionService');
 const app = require('../server');
 
 // ─── Bridge Routes Tests ─────────────────────────────────────────────────────
 
 describe('POST /api/v1/bridge/did', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it('returns 400 when did or ownerAddress is missing', async () => {
+    sessionService.validateSession.mockResolvedValue({
+      userId: 'did:stellar:GABC123',
+      _id: 'sess-1',
+    });
+
     const res = await request(app)
       .post('/api/v1/bridge/did')
+      .set('Authorization', 'Bearer valid-tok')
       .send({ did: 'did:stellar:GABC123' }); // missing ownerAddress
 
     expect(res.status).toBe(400);
@@ -77,8 +92,14 @@ describe('POST /api/v1/bridge/did', () => {
 
 describe('POST /api/v1/bridge/credential', () => {
   it('returns 400 when credentialId or dataHash is missing', async () => {
+    sessionService.validateSession.mockResolvedValue({
+      userId: 'did:stellar:GABC123',
+      _id: 'sess-1',
+    });
+
     const res = await request(app)
       .post('/api/v1/bridge/credential')
+      .set('Authorization', 'Bearer valid-tok')
       .send({ credentialId: 'cred-001' }); // missing dataHash
 
     expect(res.status).toBe(400);

@@ -1,28 +1,14 @@
 const StellarSDK = require('stellar-sdk');
-const axios = require('axios');
-const axiosRetry = require('axios-retry');
 const CircuitBreaker = require('opossum');
 const { logger } = require('../middleware');
 
 class StellarConnectionManager {
   constructor() {
     this.horizonUrl = process.env.STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org';
-    
-    // Configure axios with retry logic
-    this.axiosInstance = axios.create();
-    axiosRetry(this.axiosInstance, {
-      retries: 3,
-      retryDelay: axiosRetry.exponentialDelay,
-      retryCondition: (error) => {
-        return axiosRetry.isNetworkOrIdempotentRequestError(error) || error.response?.status === 429;
-      },
-      onRetry: (retryCount, error) => {
-        logger.warn(`Retrying Stellar Horizon request (${retryCount}): ${error.message}`);
-      }
-    });
 
-    // Initialize Horizon server with custom axios instance
-    this.server = new StellarSDK.Horizon.Server(this.horizonUrl, {
+    // Initialize Horizon server (supports stellar-sdk v10 Server and v11+ Horizon.Server)
+    const HorizonServer = (StellarSDK.Horizon && StellarSDK.Horizon.Server) || StellarSDK.Server;
+    this.server = new HorizonServer(this.horizonUrl, {
       allowHttp: true,
       appName: 'stellar-did-platform'
     });
@@ -43,11 +29,9 @@ class StellarConnectionManager {
     this.loadAccountBreaker.on('close', () => logger.info('Stellar LoadAccount Circuit Breaker CLOSED'));
 
     // Network setup
-    if (process.env.STELLAR_NETWORK === 'PUBLIC') {
-      StellarSDK.Network.usePublicNetwork();
-    } else {
-      StellarSDK.Network.useTestNetwork();
-    }
+    this.networkPassphrase = process.env.STELLAR_NETWORK === 'PUBLIC'
+      ? StellarSDK.Networks.PUBLIC
+      : StellarSDK.Networks.TESTNET;
   }
 
   async _loadAccount(publicKey) {

@@ -14,6 +14,15 @@ try {
       this.spec = {};
       this.contractId = 'dummy-contract-id';
     }
+    async deploy() { return {}; }
+    async registerDID() { return {}; }
+    async updateDID() { return {}; }
+    async issueCredential() { return {}; }
+    async revokeCredential() { return {}; }
+    async getDID() { return null; }
+    async getCredential() { return null; }
+    async getOwnerDIDs() { return []; }
+    async verifyCredential() { return { valid: false }; }
   };
 }
 
