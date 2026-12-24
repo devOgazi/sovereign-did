@@ -1,9 +1,9 @@
 const express = require('express');
 const Joi = require('joi');
-const ContractService = require('../services/contractService');
-const { authMiddleware, logger } = require('../middleware');
-const { validateEndpoint, sanitizeParams } = require('../middleware/inputValidation');
-const RBACMiddleware = require('../middleware/rbacMiddleware');
+const ContractService = require('../../services/contractService');
+const { authMiddleware, logger } = require('../../middleware');
+const { validateEndpoint, sanitizeParams } = require('../../middleware/inputValidation');
+const RBACMiddleware = require('../../middleware/rbacMiddleware');
 
 const router = express.Router();
 const contractService = new ContractService();

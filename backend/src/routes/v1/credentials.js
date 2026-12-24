@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const credentialService = require('../services/credentialService');
-const { logger } = require('../middleware');
-const { body, query, validationResult } = require('express-validator');
+const credentialService = require('../../services/credentialService');
+const { logger } = require('../../middleware');
+const { body, param, query, validationResult } = require('express-validator');
 
 // Middleware to handle validation errors
 const handleValidationErrors = (req, res, next) => {
@@ -87,35 +87,6 @@ router.get('/',
   }
 });
 
-// GET /credentials/:id - Get single credential by ID
-router.get('/:id',
-  [
-    body('id').isString().withMessage('Credential ID must be a string')
-  ],
-  handleValidationErrors,
-  async (req, res) => {
-    try {
-      const { id } = req.params;
-      const credential = await credentialService.getCredential(id);
-      
-      if (!credential) {
-        return res.status(404).json({
-          error: 'Credential not found',
-          message: `No credential found with ID: ${id}`
-        });
-      }
-
-    res.json(credential);
-  } catch (error) {
-    logger.error('Error fetching credential:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch credential',
-      message: error.message
-    });
-  }
-});
-
 // GET /credentials/count - Get total count of credentials with filters
 router.get('/count',
   [
@@ -177,6 +148,35 @@ router.get('/search',
     }
   }
 );
+
+// GET /credentials/:id - Get single credential by ID
+router.get('/:id',
+  [
+    param('id').isString().notEmpty().withMessage('Credential ID must be a non-empty string')
+  ],
+  handleValidationErrors,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const credential = await credentialService.getCredential(id);
+      
+      if (!credential) {
+        return res.status(404).json({
+          error: 'Credential not found',
+          message: `No credential found with ID: ${id}`
+        });
+      }
+
+    res.json(credential);
+  } catch (error) {
+    logger.error('Error fetching credential:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch credential',
+      message: error.message
+    });
+  }
+});
 
 // POST /credentials/issue - Issue new credential
 router.post('/issue',

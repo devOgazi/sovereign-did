@@ -1,6 +1,9 @@
 const request = require("supertest");
 const fc = require("fast-check");
 
+// Allow enough requests for property-based test iterations without hitting the 100-req window
+process.env.RATE_LIMIT_GENERAL_MAX = "1000";
+
 // Mock contractService before requiring app to avoid DIDContract constructor issues
 jest.mock("../services/contractService", () => {
   return jest.fn().mockImplementation(() => ({}));

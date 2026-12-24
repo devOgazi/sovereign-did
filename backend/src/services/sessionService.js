@@ -1,9 +1,21 @@
 const Session = require('../models/Session');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { logger } = require('../middleware');
 
 const MAX_CONCURRENT_SESSIONS = 5;
 const SESSION_DURATION = '24h';
+const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getJwtSecret() {
+  if (process.env.JWT_SECRET) {
+    return process.env.JWT_SECRET;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable must be set in production');
+  }
+  return EPHEMERAL_DEV_SECRET;
+}
 
 class SessionService {
   /**
@@ -27,7 +39,7 @@ class SessionService {
       // Generate JWT
       const token = jwt.sign(
         { userId },
-        process.env.JWT_SECRET || 'your-secret-key',
+        getJwtSecret(),
         { expiresIn: SESSION_DURATION }
       );
 

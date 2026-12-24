@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const apiKeyService = require('../services/apiKeyService');
+const apiKeyService = require('../../services/apiKeyService');
 
 /**
  * @openapi

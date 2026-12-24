@@ -1,5 +1,12 @@
 const express = require('express');
+const StellarSdk = require('stellar-sdk');
 const router = express.Router();
+
+const isValidStellarPublicKey = (key) =>
+  typeof key === 'string' && StellarSdk.StrKey.isValidEd25519PublicKey(key);
+
+const isValidStellarSecretKey = (key) =>
+  typeof key === 'string' && StellarSdk.StrKey.isValidEd25519SecretSeed(key);
 
 // Stellar configuration (server-side only)
 const stellarConfig = {
@@ -12,7 +19,6 @@ const stellarConfig = {
 // Secure account creation
 router.post('/contracts/create-account', async (req, res) => {
   try {
-    const StellarSdk = require('stellar-sdk');
     const pair = StellarSdk.Keypair.random();
 
     const accountData = {
@@ -46,9 +52,18 @@ router.post('/contracts/fund-account', async (req, res) => {
       });
     }
 
+    if (!isValidStellarPublicKey(publicKey)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid Stellar public key format',
+      });
+    }
+
     // Use Friendbot for testnet funding
     if (stellarConfig.network === 'TESTNET') {
-      const response = await fetch(`${stellarConfig.friendbotUrl}?addr=${publicKey}`);
+      const response = await fetch(
+        `${stellarConfig.friendbotUrl}?addr=${encodeURIComponent(publicKey)}`
+      );
 
       if (response.ok) {
         const result = await response.json();
@@ -81,7 +96,12 @@ router.post('/contracts/fund-account', async (req, res) => {
 router.get('/contracts/account/:publicKey', async (req, res) => {
   try {
     const { publicKey } = req.params;
-    const StellarSdk = require('stellar-sdk');
+    if (!isValidStellarPublicKey(publicKey)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid Stellar public key format',
+      });
+    }
     const server = new StellarSdk.Server(stellarConfig.horizonUrl);
 
     const account = await server.loadAccount(publicKey);
@@ -114,7 +134,13 @@ router.post('/contracts/sign-transaction', async (req, res) => {
       });
     }
 
-    const StellarSdk = require('stellar-sdk');
+    if (!isValidStellarSecretKey(secretKey)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid Stellar secret key format',
+      });
+    }
+
     const keypair = StellarSdk.Keypair.fromSecret(secretKey);
     const transaction = StellarSdk.TransactionBuilder.fromXDR(transactionXDR, stellarConfig.passphrase);
 
@@ -136,15 +162,15 @@ router.post('/contracts/sign-transaction', async (req, res) => {
 });
 
 // API sub-routes
-// router.use('/auth', require('./auth'));
+router.use('/auth', require('./auth'));
 // router.use('/analytics', require('./analytics'));
 // router.use('/bridge', require('./bridge')); // Temporarily disabled due to ContractService issue
 // router.use('/contracts', require('./contracts')); // Temporarily disabled due to contractService issue
-// router.use('/credentials', require('./credentials'));
-// router.use('/did', require('./did'));
-// router.use('/api-keys', require('./apiKeys'));
+router.use('/credentials', require('./credentials'));
+router.use('/did', require('./did'));
+router.use('/api-keys', require('./apiKeys'));
 // router.use('/monitoring', require('./monitoring'));
-// router.use('/qr', require('./qr'));
+router.use('/qr', require('./qr'));
 
 // Test route
 router.get('/analytics/test', (req, res) => {

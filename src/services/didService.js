@@ -1,12 +1,51 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const StellarSDK = require('stellar-sdk');
 const StellarService = require('./stellarService');
 const cacheService = require('./cacheService');
+
+const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
 
 class DIDService {
   constructor() {
     this.stellarService = new StellarService();
     this.didMethod = 'stellar';
+  }
+
+  /**
+   * Resolve the JWT signing secret, failing closed in production if unconfigured.
+   */
+  getJwtSecret() {
+    if (process.env.JWT_SECRET) {
+      return process.env.JWT_SECRET;
+    }
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET environment variable must be set in production');
+    }
+    return EPHEMERAL_DEV_SECRET;
+  }
+
+  /**
+   * Verify that a Stellar secret key owns the given DID.
+   */
+  verifySecretKeyOwnership(did, secretKey) {
+    if (!did || typeof did !== 'string') {
+      throw new Error('DID is required');
+    }
+    if (!secretKey || typeof secretKey !== 'string') {
+      throw new Error('Secret key is required');
+    }
+    const expectedPublicKey = this.extractPublicKeyFromDID(did);
+    let keypair;
+    try {
+      keypair = StellarSDK.Keypair.fromSecret(secretKey);
+    } catch (_err) {
+      throw new Error('Invalid Stellar secret key');
+    }
+    if (keypair.publicKey() !== expectedPublicKey) {
+      throw new Error('Secret key does not match DID');
+    }
+    return expectedPublicKey;
   }
 
   getDidCacheKey(did) {
@@ -269,7 +308,7 @@ class DIDService {
 
       const proof = {
         type: 'JwtProof2020',
-        jwt: jwt.sign(payload, process.env.JWT_SECRET || 'default-secret', {
+        jwt: jwt.sign(payload, this.getJwtSecret(), {
           algorithm: 'HS256',
           expiresIn: '1y'
         })
@@ -300,7 +339,16 @@ class DIDService {
         throw new Error('Credential missing proof');
       }
 
-      const decoded = jwt.verify(credential.proof.jwt, process.env.JWT_SECRET || 'default-secret');
+      const decoded = jwt.verify(credential.proof.jwt, this.getJwtSecret());
+
+      // Enforce credential expiration if present
+      if (
+        decoded.credential &&
+        decoded.credential.expirationDate &&
+        new Date(decoded.credential.expirationDate) <= new Date()
+      ) {
+        throw new Error('Credential has expired');
+      }
       
       // Verify the credential matches the JWT payload
       const credentialCopy = { ...credential };
@@ -350,7 +398,7 @@ class DIDService {
   createAuthToken(did, expiresIn = '1h') {
     return jwt.sign(
       { did },
-      process.env.JWT_SECRET || 'default-secret',
+      this.getJwtSecret(),
       { expiresIn }
     );
   }
@@ -360,7 +408,7 @@ class DIDService {
    */
   verifyAuthToken(token) {
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'default-secret');
+      const decoded = jwt.verify(token, this.getJwtSecret());
       return { valid: true, did: decoded.did };
     } catch (error) {
       return { valid: false, error: error.message };

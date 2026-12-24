@@ -15,10 +15,10 @@ router.use(sanitizeParams);
 /**
  * @openapi
  * tags:
- *   name: Templates
- *   description: Credential template management
- *   name: Webhooks
- *   description: Webhook subscriptions and notifications
+ *   - name: Templates
+ *     description: Credential template management
+ *   - name: Webhooks
+ *     description: Webhook subscriptions and notifications
  */
 
 // API Versioning Strategy

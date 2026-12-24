@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const monitoringService = require('../services/monitoringService');
-const { logger } = require('../middleware');
-const { validateEndpoint, sanitizeQuery, sanitizeParams } = require('../middleware/inputValidation');
+const monitoringService = require('../../services/monitoringService');
+const { logger } = require('../../middleware');
+const { validateEndpoint, sanitizeQuery, sanitizeParams } = require('../../middleware/inputValidation');
 
 // Apply sanitization middleware globally
 router.use(sanitizeQuery);

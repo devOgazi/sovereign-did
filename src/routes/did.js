@@ -102,14 +102,18 @@ router.put('/update/:did', async (req, res) => {
 router.post('/authenticate', async (req, res) => {
   try {
     const { did, secretKey } = req.body;
-    
-    // Verify the DID exists and the secret key matches
-    const publicKey = didService.extractPublicKeyFromDID(did);
-    const account = await stellarService.getAccount(publicKey);
-    
-    // In a real implementation, you would verify the secret key matches the account
-    // For now, we'll just check the account exists
-    
+
+    if (!did || !secretKey) {
+      return res.status(400).json({
+        success: false,
+        error: 'DID and secretKey are required'
+      });
+    }
+
+    // Cryptographically verify that the secret key owns the DID
+    const publicKey = didService.verifySecretKeyOwnership(did, secretKey);
+    await stellarService.getAccount(publicKey);
+
     const token = didService.createAuthToken(did);
     
     res.json({
@@ -137,7 +141,14 @@ router.post('/authenticate', async (req, res) => {
 router.post('/verify-token', async (req, res) => {
   try {
     const { token } = req.body;
-    
+
+    if (!token || typeof token !== 'string') {
+      return res.status(400).json({
+        success: false,
+        error: 'Token is required'
+      });
+    }
+
     const result = didService.verifyAuthToken(token);
     
     if (result.valid) {

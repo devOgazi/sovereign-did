@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const qrService = require("../services/qrService");
+const qrService = require("../../services/qrService");
 
 /**
  * @openapi
