@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const apiKeyService = require('../../services/apiKeyService');
+const authMiddleware = require('../../middleware/authMiddleware');
+const { VALID_API_KEY_SCOPES } = require('../../middleware/apiKeyMiddleware');
 
 /**
  * @openapi
@@ -66,9 +68,35 @@ const apiKeyService = require('../../services/apiKeyService');
  *                       type: string
  *                       format: date-time
  */
-router.post('/', async (req, res, next) => {
+router.post('/', authMiddleware, async (req, res, next) => {
   try {
-    const { name, owner, permissions, expiresInDays } = req.body;
+    const { name, owner, permissions = ['read'], expiresInDays = 30 } = req.body || {};
+
+    if (!name || typeof name !== 'string' || !owner || typeof owner !== 'string') {
+      return res.status(400).json({
+        success: false,
+        error: 'name and owner are required strings',
+      });
+    }
+
+    if (
+      !Array.isArray(permissions) ||
+      permissions.length === 0 ||
+      permissions.some((p) => !VALID_API_KEY_SCOPES.includes(p))
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: `permissions must be a non-empty subset of: ${VALID_API_KEY_SCOPES.join(', ')}`,
+      });
+    }
+
+    if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 3650) {
+      return res.status(400).json({
+        success: false,
+        error: 'expiresInDays must be an integer between 1 and 3650',
+      });
+    }
+
     const apiKey = await apiKeyService.generateApiKey(name, owner, permissions, expiresInDays);
     res.status(201).json({
       success: true,
@@ -122,7 +150,7 @@ router.post('/', async (req, res, next) => {
  *                       status:
  *                         type: string
  */
-router.get('/:owner', async (req, res, next) => {
+router.get('/:owner', authMiddleware, async (req, res, next) => {
   try {
     const { owner } = req.params;
     const apiKeys = await apiKeyService.listApiKeys(owner);
@@ -162,7 +190,7 @@ router.get('/:owner', async (req, res, next) => {
  *                 data:
  *                   type: object
  */
-router.put('/:id/rotate', async (req, res, next) => {
+router.put('/:id/rotate', authMiddleware, async (req, res, next) => {
   try {
     const { id } = req.params;
     const apiKey = await apiKeyService.rotateApiKey(id);
@@ -201,7 +229,7 @@ router.put('/:id/rotate', async (req, res, next) => {
  *                 message:
  *                   type: string
  */
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', authMiddleware, async (req, res, next) => {
   try {
     const { id } = req.params;
     await apiKeyService.revokeApiKey(id);
