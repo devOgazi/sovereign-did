@@ -221,8 +221,12 @@ const validateInput = (schemaName, source = 'body') => {
       });
     }
 
+    const targetSchema = schema.type === 'object'
+      ? schema
+      : Joi.object({ [schemaName]: schema });
+
     const data = req[source];
-    const { error, value } = schema.validate(data, {
+    const { error, value } = targetSchema.validate(data, {
       abortEarly: false,
       stripUnknown: true
     });

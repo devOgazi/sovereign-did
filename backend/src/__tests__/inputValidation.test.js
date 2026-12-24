@@ -54,7 +54,7 @@ describe('Input Validation Middleware', () => {
       });
 
       const response = await request(app)
-        .get('/test/<script>alert("xss")</script>');
+        .get('/test/' + encodeURIComponent('<script>alert("xss")</script>'));
 
       expect(response.status).toBe(200);
       expect(response.body.params.param).not.toContain('<script>');
@@ -68,12 +68,13 @@ describe('Input Validation Middleware', () => {
       });
 
       // Valid DID
+      const validDid = 'did:stellar:GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
       const validResponse = await request(app)
         .post('/test-did')
-        .send({ did: 'did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789' });
+        .send({ did: validDid });
 
       expect(validResponse.status).toBe(200);
-      expect(validResponse.body.did).toBe('did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789');
+      expect(validResponse.body.did).toBe(validDid);
 
       // Invalid DID
       const invalidResponse = await request(app)
@@ -93,7 +94,7 @@ describe('Input Validation Middleware', () => {
       // Valid public key
       const validResponse = await request(app)
         .post('/test-key')
-        .send({ publicKey: 'GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789' });
+        .send({ publicKey: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF' });
 
       expect(validResponse.status).toBe(200);
 
@@ -133,10 +134,10 @@ describe('Input Validation Middleware', () => {
       });
 
       const validPayload = {
-        did: 'did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789',
-        publicKey: 'GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789',
+        did: 'did:stellar:GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        publicKey: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
         serviceEndpoint: 'https://example.com',
-        signerSecret: 'SABCDEFGHIJKLMNOPQRSTUVWXYZ123456789'
+        signerSecret: 'SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'
       };
 
       const response = await request(app)
@@ -173,14 +174,14 @@ describe('Input Validation Middleware', () => {
       });
 
       const validPayload = {
-        issuerDID: 'did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789',
-        subjectDID: 'did:stellar:GBCDEFGHIJKLMNOPQRSTUVWXYZ123456789',
+        issuerDID: 'did:stellar:GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        subjectDID: 'did:stellar:GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBLW7',
         credentialType: 'test-credential',
         claims: {
           name: 'John Doe',
           age: 30
         },
-        signerSecret: 'SABCDEFGHIJKLMNOPQRSTUVWXYZ123456789'
+        signerSecret: 'SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'
       };
 
       const response = await request(app)
@@ -196,14 +197,14 @@ describe('Input Validation Middleware', () => {
       });
 
       const payloadWithXSS = {
-        issuerDID: 'did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ123456789',
-        subjectDID: 'did:stellar:GBCDEFGHIJKLMNOPQRSTUVWXYZ123456789',
+        issuerDID: 'did:stellar:GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
+        subjectDID: 'did:stellar:GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBLW7',
         credentialType: 'test-credential',
         claims: {
           name: '<script>alert("xss")</script>John Doe',
           description: 'Safe description'
         },
-        signerSecret: 'SABCDEFGHIJKLMNOPQRSTUVWXYZ123456789'
+        signerSecret: 'SAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF'
       };
 
       const response = await request(app)
