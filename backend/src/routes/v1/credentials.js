@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const credentialService = require('../../services/credentialService');
+const presentationService = require('../../services/presentationService');
 const { logger } = require('../../middleware');
 const { body, param, query, validationResult } = require('express-validator');
 
@@ -246,6 +247,52 @@ router.post('/verify',
         message: error.message
       });
     }
+  }
+);
+
+// POST /credentials/present - Create a signed Verifiable Presentation with selective disclosure
+router.post('/present',
+  [
+    body('holderDid').isString().notEmpty().withMessage('holderDid is required'),
+    body('credentials').isArray({ min: 1 }).withMessage('credentials must be a non-empty array'),
+    body('holderSecretKey').isString().notEmpty().withMessage('holderSecretKey is required'),
+    body('disclosedFields').optional(),
+    body('challenge').optional().isString(),
+    body('domain').optional().isString(),
+  ],
+  handleValidationErrors,
+  (req, res) => {
+    try {
+      const presentation = presentationService.createPresentation(req.body);
+      return res.status(201).json({
+        success: true,
+        presentation,
+      });
+    } catch (error) {
+      logger.error('Error creating presentation:', error);
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+  }
+);
+
+// POST /credentials/verify-presentation - Verify a Verifiable Presentation
+router.post('/verify-presentation',
+  [
+    body('presentation').isObject().withMessage('presentation object is required'),
+    body('expectedChallenge').optional().isString(),
+    body('expectedDomain').optional().isString(),
+  ],
+  handleValidationErrors,
+  (req, res) => {
+    const result = presentationService.verifyPresentation(req.body);
+    const status = result.verified ? 200 : 400;
+    return res.status(status).json({
+      success: result.verified,
+      ...result,
+    });
   }
 );
 
