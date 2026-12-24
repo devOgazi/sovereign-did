@@ -5,6 +5,28 @@ const router = express.Router();
 const didService = new DIDService();
 
 /**
+ * Authorize an issuer either via Bearer DID auth token or Stellar secretKey ownership.
+ */
+function authorizeIssuer(req, issuerDid, issuerSecretKey) {
+  if (issuerSecretKey) {
+    didService.verifySecretKeyOwnership(issuerDid, issuerSecretKey);
+    return true;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7);
+    const verification = didService.verifyAuthToken(token);
+    if (verification.valid && verification.did === issuerDid) {
+      return true;
+    }
+    throw new Error('Unauthorized: auth token does not match issuerDid');
+  }
+
+  return false;
+}
+
+/**
  * POST /api/credentials/issue
  * Issue a new verifiable credential
  */
@@ -24,6 +46,20 @@ router.post('/issue', async (req, res) => {
       return res.status(400).json({
         success: false,
         error: 'Missing required fields: issuerDid, subjectDid, claims'
+      });
+    }
+
+    try {
+      if (!authorizeIssuer(req, issuerDid, issuerSecretKey)) {
+        return res.status(401).json({
+          success: false,
+          error: 'Authentication required: provide issuerSecretKey or a valid Bearer token for issuerDid'
+        });
+      }
+    } catch (authError) {
+      return res.status(401).json({
+        success: false,
+        error: authError.message
       });
     }
 
@@ -96,12 +132,26 @@ router.post('/verify', async (req, res) => {
  */
 router.post('/batch-issue', async (req, res) => {
   try {
-    const { issuerDid, credentials } = req.body;
+    const { issuerDid, credentials, issuerSecretKey } = req.body;
 
     if (!issuerDid || !credentials || !Array.isArray(credentials)) {
       return res.status(400).json({
         success: false,
         error: 'issuerDid and credentials array are required'
+      });
+    }
+
+    try {
+      if (!authorizeIssuer(req, issuerDid, issuerSecretKey)) {
+        return res.status(401).json({
+          success: false,
+          error: 'Authentication required: provide issuerSecretKey or a valid Bearer token for issuerDid'
+        });
+      }
+    } catch (authError) {
+      return res.status(401).json({
+        success: false,
+        error: authError.message
       });
     }
 

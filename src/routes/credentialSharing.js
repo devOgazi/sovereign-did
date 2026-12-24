@@ -1,8 +1,32 @@
 const express = require("express");
 const CredentialSharingService = require("../services/credentialSharingService");
+const DIDService = require("../services/didService");
 const { sendError } = require("../middleware/errorHandler");
 const router = express.Router();
 const sharingService = new CredentialSharingService();
+const didService = new DIDService();
+
+/**
+ * Verify Bearer DID auth token and optionally require it to match expectedDID.
+ */
+function requireDIDAuth(req, res, expectedDID = null) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    sendError(res, 401, "Authorization Bearer token is required", "UNAUTHORIZED");
+    return false;
+  }
+  const token = authHeader.slice(7);
+  const result = didService.verifyAuthToken(token);
+  if (!result.valid) {
+    sendError(res, 401, result.error || "Invalid or expired token", "UNAUTHORIZED");
+    return false;
+  }
+  if (expectedDID && result.did !== expectedDID) {
+    sendError(res, 403, "Token DID does not match requested DID", "FORBIDDEN");
+    return false;
+  }
+  return true;
+}
 
 /**
  * POST /api/sharing/share
@@ -28,6 +52,8 @@ router.post("/share", async (req, res) => {
         "VALIDATION_ERROR",
       );
     }
+
+    if (!requireDIDAuth(req, res, sharedByDID)) return;
 
     const result = await sharingService.shareCredential(
       credentialId,
@@ -96,6 +122,8 @@ router.post("/revoke", async (req, res) => {
       );
     }
 
+    if (!requireDIDAuth(req, res, sharedByDID)) return;
+
     const result = await sharingService.revokeSharedCredential(
       sharingId,
       sharedByDID,
@@ -125,6 +153,8 @@ router.get("/my-shares", async (req, res) => {
       );
     }
 
+    if (!requireDIDAuth(req, res, did)) return;
+
     const result = await sharingService.getSharedCredentials(did, "sharedBy");
 
     res.json(result);
@@ -150,6 +180,8 @@ router.get("/shared-with-me", async (req, res) => {
         "VALIDATION_ERROR",
       );
     }
+
+    if (!requireDIDAuth(req, res, did)) return;
 
     const result = await sharingService.getSharedCredentials(did, "sharedWith");
 
@@ -187,6 +219,8 @@ router.post("/extend", async (req, res) => {
       );
     }
 
+    if (!requireDIDAuth(req, res, sharedByDID)) return;
+
     const result = await sharingService.extendSharingExpiration(
       sharingId,
       sharedByDID,
@@ -205,6 +239,7 @@ router.post("/extend", async (req, res) => {
  * Clean up expired sharing records (admin endpoint)
  */
 router.post("/cleanup", (req, res) => {
+  if (!requireDIDAuth(req, res)) return;
   try {
     const result = sharingService.cleanupExpiredShares();
     res.json(result);
@@ -219,6 +254,7 @@ router.post("/cleanup", (req, res) => {
  * Get sharing statistics (admin endpoint)
  */
 router.get("/statistics", (req, res) => {
+  if (!requireDIDAuth(req, res)) return;
   try {
     const result = sharingService.getStatistics();
     res.json(result);
