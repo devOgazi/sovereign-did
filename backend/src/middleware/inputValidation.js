@@ -497,7 +497,7 @@ const customSchemas = {
  * @param {string} endpointName - The endpoint name for custom validation
  * @returns {Function} - Express middleware function
  */
-const validateEndpoint = (endpointName) => {
+const validateEndpoint = (endpointName, source = 'body') => {
   return (req, res, next) => {
     const schema = customSchemas[endpointName];
     if (!schema) {
@@ -508,7 +508,7 @@ const validateEndpoint = (endpointName) => {
       });
     }
 
-    const { error, value } = schema.validate(req.body, {
+    const { error, value } = schema.validate(req[source], {
       abortEarly: false,
       stripUnknown: true
     });
@@ -524,7 +524,7 @@ const validateEndpoint = (endpointName) => {
       });
     }
 
-    req.body = value;
+    req[source] = value;
     next();
   };
 };

@@ -124,7 +124,7 @@ describe('Backend middleware and routes', () => {
     it('serves GET /api/v1/analytics/test', async () => {
       const res = await request(app).get('/api/v1/analytics/test');
       expect(res.status).toBe(200);
-      expect(res.body.message).toBe('V1 analytics test route working');
+      expect(res.body.message).toBe('Analytics routes are working');
     });
   });
 });

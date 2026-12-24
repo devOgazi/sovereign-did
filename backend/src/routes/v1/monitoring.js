@@ -33,9 +33,9 @@ router.get('/', (req, res) => {
  *       200:
  *         description: A list of recent alerts
  */
-router.get('/alerts', validateEndpoint('alertsQuery'), (req, res) => {
+router.get('/alerts', validateEndpoint('alertsQuery', 'query'), (req, res) => {
   try {
-    const { limit = 50, offset = 0, severity, from, to } = req.body || {};
+    const { limit = 50, offset = 0, severity, from, to } = req.query || {};
     let alerts = monitoringService.getAlerts();
     
     // Apply filters if provided
