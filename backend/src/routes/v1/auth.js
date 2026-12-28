@@ -10,6 +10,27 @@ const router = express.Router();
 
 const CHALLENGE_TTL_SECONDS = 300;
 const EPHEMERAL_CHALLENGE_SECRET = crypto.randomBytes(32).toString('hex');
+const EPHEMERAL_SEP10_KEYPAIR = StellarSdk.Keypair.random();
+
+function getSep10ServerKeypair() {
+  if (process.env.SEP10_SIGNING_KEY) {
+    return StellarSdk.Keypair.fromSecret(process.env.SEP10_SIGNING_KEY);
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SEP10_SIGNING_KEY environment variable must be set in production');
+  }
+  return EPHEMERAL_SEP10_KEYPAIR;
+}
+
+function getSep10NetworkPassphrase() {
+  return process.env.STELLAR_NETWORK === 'PUBLIC'
+    ? StellarSdk.Networks.PUBLIC
+    : StellarSdk.Networks.TESTNET;
+}
+
+function getSep10HomeDomain() {
+  return process.env.SEP10_HOME_DOMAIN || 'sovereign-did.local';
+}
 
 function getChallengeSecret() {
   if (process.env.JWT_SECRET) {
@@ -200,6 +221,123 @@ router.post('/logout-all', authMiddleware, async (req, res) => {
     return res.status(500).json({
       success: false,
       error: 'Failed to invalidate sessions',
+    });
+  }
+});
+
+/**
+ * @openapi
+ * /auth/sep10:
+ *   get:
+ *     summary: Generate a SEP-10 challenge transaction for a Stellar account
+ *     tags: [Auth]
+ */
+router.get('/sep10', (req, res) => {
+  try {
+    const { account } = req.query || {};
+    if (!account || typeof account !== 'string' || !StellarSdk.StrKey.isValidEd25519PublicKey(account)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Valid Stellar account public key (G...) is required',
+      });
+    }
+
+    const serverKeypair = getSep10ServerKeypair();
+    const networkPassphrase = getSep10NetworkPassphrase();
+    const homeDomain = getSep10HomeDomain();
+
+    const sep10 = StellarSdk.WebAuth || StellarSdk.Utils;
+    const transaction = sep10.buildChallengeTx(
+      serverKeypair,
+      account,
+      homeDomain,
+      CHALLENGE_TTL_SECONDS,
+      networkPassphrase,
+      homeDomain
+    );
+
+    return res.status(200).json({
+      transaction,
+      network_passphrase: networkPassphrase,
+    });
+  } catch (error) {
+    logger.error('SEP-10 challenge error:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to build SEP-10 challenge transaction',
+    });
+  }
+});
+
+/**
+ * @openapi
+ * /auth/sep10:
+ *   post:
+ *     summary: Verify a signed SEP-10 challenge transaction and issue a session token
+ *     tags: [Auth]
+ */
+router.post('/sep10', async (req, res) => {
+  try {
+    const { transaction } = req.body || {};
+    if (!transaction || typeof transaction !== 'string') {
+      return res.status(400).json({
+        success: false,
+        error: 'Signed SEP-10 transaction XDR is required',
+      });
+    }
+
+    const serverKeypair = getSep10ServerKeypair();
+    const networkPassphrase = getSep10NetworkPassphrase();
+    const homeDomain = getSep10HomeDomain();
+
+    let clientAccountID;
+    try {
+      const sep10 = StellarSdk.WebAuth || StellarSdk.Utils;
+      const challenge = sep10.readChallengeTx(
+        transaction,
+        serverKeypair.publicKey(),
+        networkPassphrase,
+        homeDomain,
+        homeDomain
+      );
+      clientAccountID = challenge.clientAccountID;
+
+      const signers = sep10.verifyChallengeTxSigners(
+        transaction,
+        serverKeypair.publicKey(),
+        networkPassphrase,
+        [clientAccountID],
+        homeDomain,
+        homeDomain
+      );
+      if (!signers.includes(clientAccountID)) {
+        throw new Error('Client account signature missing');
+      }
+    } catch (sepErr) {
+      return res.status(401).json({
+        success: false,
+        error: `Invalid SEP-10 challenge transaction: ${sepErr.message}`,
+      });
+    }
+
+    const did = `did:stellar:${clientAccountID}`;
+    const session = await sessionService.createSession(
+      did,
+      req.headers['user-agent'] || 'unknown',
+      req.ip || 'unknown'
+    );
+
+    return res.status(200).json({
+      token: session.token,
+      did,
+      account: clientAccountID,
+      expiresAt: session.expiresAt,
+    });
+  } catch (error) {
+    logger.error('SEP-10 verify error:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to verify SEP-10 transaction',
     });
   }
 });

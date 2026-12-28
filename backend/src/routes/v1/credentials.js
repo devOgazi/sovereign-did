@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const credentialService = require('../../services/credentialService');
 const presentationService = require('../../services/presentationService');
+const credentialProofService = require('../../services/credentialProofService');
 const webhookService = require('../../services/webhookService');
 const { logger } = require('../../middleware');
 const { body, param, query, validationResult } = require('express-validator');
@@ -254,6 +255,52 @@ router.post('/verify',
         message: error.message
       });
     }
+  }
+);
+
+// POST /credentials/sign-proof - Sign a VC with an asymmetric Ed25519Signature2020 proof
+router.post('/sign-proof',
+  [
+    body('credential').isObject().withMessage('credential object is required'),
+    body('issuerDid').isString().notEmpty().withMessage('issuerDid is required'),
+    body('issuerSecretKey').isString().notEmpty().withMessage('issuerSecretKey is required'),
+  ],
+  handleValidationErrors,
+  (req, res) => {
+    try {
+      const { credential, issuerDid, issuerSecretKey } = req.body;
+      const signedCredential = credentialProofService.signCredential(
+        credential,
+        issuerDid,
+        issuerSecretKey
+      );
+      return res.status(201).json({
+        success: true,
+        credential: signedCredential,
+        claimsHash: signedCredential.proof.claimsHash,
+      });
+    } catch (error) {
+      logger.error('Error signing credential proof:', error);
+      return res.status(400).json({
+        success: false,
+        error: error.message,
+      });
+    }
+  }
+);
+
+// POST /credentials/verify-proof - Verify an Ed25519Signature2020 VC proof offline (no shared secret)
+router.post('/verify-proof',
+  [
+    body('credential').isObject().withMessage('credential object is required'),
+  ],
+  handleValidationErrors,
+  (req, res) => {
+    const result = credentialProofService.verifyCredential(req.body.credential);
+    return res.status(result.verified ? 200 : 400).json({
+      success: result.verified,
+      ...result,
+    });
   }
 );
 
