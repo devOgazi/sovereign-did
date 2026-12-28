@@ -15,3 +15,5 @@ dist/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+contracts/rust/target/
+contracts/rust/test_snapshots/

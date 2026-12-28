@@ -1,8 +1,15 @@
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, Address, Bytes, Env, String, Vec,
-    Symbol,
+    contract, contracterror, contractimpl, contracttype, symbol_short, Address, Bytes, BytesN, Env,
+    String, Vec,
 };
+
+// TTL constants (in ledgers, ~5s/ledger on Stellar)
+const DAY_IN_LEDGERS: u32 = 17_280;
+const INSTANCE_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
+const INSTANCE_LIFETIME_THRESHOLD: u32 = 7 * DAY_IN_LEDGERS;
+const PERSISTENT_BUMP_AMOUNT: u32 = 90 * DAY_IN_LEDGERS;
+const PERSISTENT_LIFETIME_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
 
 // Contract errors
 #[contracterror]
@@ -14,27 +21,23 @@ pub enum Error {
     CredentialNotFound = 3,
     AlreadyRevoked = 4,
     InvalidInput = 5,
-    InsufficientBalance = 6,
+    DIDInactive = 6,
     ContractPaused = 7,
     CredentialExpired = 8,
+    DIDAlreadyExists = 9,
 }
 
-// Data keys for storage
+// Storage keys
 #[contracttype]
 pub enum DataKey {
-    DID(Bytes),
-    DIDOwner(Bytes),
-    DIDCreated(Bytes),
-    DIDUpdated(Bytes),
-    Credential(Bytes),
-    CredentialIssuer(Bytes),
-    CredentialSubject(Bytes),
-    CredentialIssued(Bytes),
-    CredentialRevoked(Bytes),
     ContractInfo,
+    CredentialNonce,
+    DID(Bytes),
+    OwnerDIDs(Address),
+    Credential(BytesN<32>),
 }
 
-// DID Document structure
+// DID Document stored on-chain
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DIDDocument {
@@ -47,21 +50,22 @@ pub struct DIDDocument {
     pub active: bool,
 }
 
-// Verifiable Credential structure
+// Verifiable Credential anchor stored on-chain (claims stay off-chain; only SHA-256 hash is anchored)
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VerifiableCredential {
-    pub id: Bytes,
+    pub id: BytesN<32>,
     pub issuer: Bytes,
     pub subject: Bytes,
     pub credential_type: String,
-    pub claims_hash: Bytes,
+    pub claims_hash: BytesN<32>,
     pub issued: u64,
     pub expires: Option<u64>,
     pub revoked: bool,
+    pub revoked_at: Option<u64>,
 }
 
-// Contract information
+// Contract metadata
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContractInfo {
@@ -71,25 +75,37 @@ pub struct ContractInfo {
     pub owner: Address,
 }
 
-// Main contract implementation
+fn extend_instance_ttl(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);
+}
+
+fn extend_persistent_ttl(env: &Env, key: &DataKey) {
+    env.storage()
+        .persistent()
+        .extend_ttl(key, PERSISTENT_LIFETIME_THRESHOLD, PERSISTENT_BUMP_AMOUNT);
+}
+
 #[contract]
 pub struct DIDContract;
 
 #[contractimpl]
 impl DIDContract {
-    /// Initialize the contract with version and network
-     pub fn __constructor(env: Env, version: String, network: String, owner: Address) {
+    /// Initialize the contract with version, network name, and admin owner.
+    pub fn __constructor(env: Env, version: String, network: String, owner: Address) {
         let info = ContractInfo {
             version,
             network,
             created: env.ledger().timestamp(),
-            owner: owner.clone(),
+            owner,
         };
-        
         env.storage().instance().set(&DataKey::ContractInfo, &info);
+        env.storage().instance().set(&DataKey::CredentialNonce, &0u64);
+        extend_instance_ttl(&env);
     }
 
-    /// Register a new DID
+    /// Register a new DID owned by `owner`.
     pub fn register_did(
         env: Env,
         did: Bytes,
@@ -97,58 +113,49 @@ impl DIDContract {
         service_endpoint: Option<String>,
         owner: Address,
     ) -> Result<(), Error> {
-        // Require the owner to sign this transaction
         owner.require_auth();
 
-        // Validate inputs
-        if did.len() == 0 || public_key.len() == 0 {
+        if did.is_empty() || public_key.is_empty() {
             return Err(Error::InvalidInput);
         }
 
-        // Check if DID already exists
-        if env
-            .storage()
-            .instance()
-            .has(&DataKey::DID(did.clone()))
-        {
-            return Err(Error::InvalidInput);
+        let did_key = DataKey::DID(did.clone());
+        if env.storage().persistent().has(&did_key) {
+            return Err(Error::DIDAlreadyExists);
         }
 
         let timestamp = env.ledger().timestamp();
-        
-        // Create DID document
         let did_doc = DIDDocument {
             did: did.clone(),
             owner: owner.clone(),
-            public_key: public_key.clone(),
+            public_key,
             service_endpoint,
             created: timestamp,
             updated: timestamp,
             active: true,
         };
 
-        // Store DID document
-        env.storage()
-            .instance()
-            .set(&DataKey::DID(did.clone()), &did_doc);
-        
-        // Store owner mapping
-        env.storage()
-            .instance()
-            .set(&DataKey::DIDOwner(did.clone()), &owner);
-        
-        // Store timestamps
-        env.storage()
-            .instance()
-            .set(&DataKey::DIDCreated(did.clone()), &timestamp);
-        env.storage()
-            .instance()
-            .set(&DataKey::DIDUpdated(did.clone()), &timestamp);
+        env.storage().persistent().set(&did_key, &did_doc);
+        extend_persistent_ttl(&env, &did_key);
+
+        let owner_key = DataKey::OwnerDIDs(owner.clone());
+        let mut owner_dids: Vec<Bytes> = env
+            .storage()
+            .persistent()
+            .get(&owner_key)
+            .unwrap_or_else(|| Vec::new(&env));
+        owner_dids.push_back(did.clone());
+        env.storage().persistent().set(&owner_key, &owner_dids);
+        extend_persistent_ttl(&env, &owner_key);
+
+        extend_instance_ttl(&env);
+        env.events()
+            .publish((symbol_short!("did_reg"), owner), did);
 
         Ok(())
     }
 
-    /// Update DID document
+    /// Update an active DID's public key and/or service endpoint.
     pub fn update_did(
         env: Env,
         did: Bytes,
@@ -156,258 +163,258 @@ impl DIDContract {
         service_endpoint: Option<String>,
         updater: Address,
     ) -> Result<(), Error> {
-        // Require the updater to sign this transaction
         updater.require_auth();
 
-        // Get existing DID document
+        let did_key = DataKey::DID(did.clone());
         let mut did_doc: DIDDocument = env
             .storage()
-            .instance()
-            .get(&DataKey::DID(did.clone()))
+            .persistent()
+            .get(&did_key)
             .ok_or(Error::DIDNotFound)?;
 
-        // Check authorization
         if did_doc.owner != updater {
             return Err(Error::Unauthorized);
         }
-
         if !did_doc.active {
-            return Err(Error::InvalidInput);
+            return Err(Error::DIDInactive);
         }
 
-        // Update fields if provided
         if let Some(new_key) = public_key {
+            if new_key.is_empty() {
+                return Err(Error::InvalidInput);
+            }
             did_doc.public_key = new_key;
         }
-        
         if let Some(new_endpoint) = service_endpoint {
             did_doc.service_endpoint = Some(new_endpoint);
         }
 
-        let timestamp = env.ledger().timestamp();
-        did_doc.updated = timestamp;
+        did_doc.updated = env.ledger().timestamp();
+        env.storage().persistent().set(&did_key, &did_doc);
+        extend_persistent_ttl(&env, &did_key);
 
-        // Store updated document
-        env.storage()
-            .instance()
-            .set(&DataKey::DID(did.clone()), &did_doc);
-        env.storage()
-            .instance()
-            .set(&DataKey::DIDUpdated(did.clone()), &timestamp);
+        extend_instance_ttl(&env);
+        env.events()
+            .publish((symbol_short!("did_upd"), updater), did);
 
         Ok(())
     }
 
-    /// Deactivate DID
+    /// Permanently deactivate a DID. Deactivated DIDs cannot be updated or issue credentials.
     pub fn deactivate_did(env: Env, did: Bytes, deactivator: Address) -> Result<(), Error> {
-        // Require the deactivator to sign this transaction
         deactivator.require_auth();
 
+        let did_key = DataKey::DID(did.clone());
         let mut did_doc: DIDDocument = env
             .storage()
-            .instance()
-            .get(&DataKey::DID(did.clone()))
+            .persistent()
+            .get(&did_key)
             .ok_or(Error::DIDNotFound)?;
 
-        // Check authorization
         if did_doc.owner != deactivator {
             return Err(Error::Unauthorized);
         }
-
         if !did_doc.active {
-            return Err(Error::InvalidInput);
+            return Err(Error::DIDInactive);
         }
 
         did_doc.active = false;
         did_doc.updated = env.ledger().timestamp();
+        env.storage().persistent().set(&did_key, &did_doc);
+        extend_persistent_ttl(&env, &did_key);
 
-        env.storage()
-            .instance()
-            .set(&DataKey::DID(did.clone()), &did_doc);
+        extend_instance_ttl(&env);
+        env.events()
+            .publish((symbol_short!("did_deac"), deactivator), did);
 
         Ok(())
     }
 
-    /// Resolve DID document
+    /// Resolve a DID document.
     pub fn resolve_did(env: Env, did: Bytes) -> Result<DIDDocument, Error> {
-        env.storage()
-            .instance()
-            .get(&DataKey::DID(did))
-            .ok_or(Error::DIDNotFound)
+        let did_key = DataKey::DID(did);
+        let doc: DIDDocument = env
+            .storage()
+            .persistent()
+            .get(&did_key)
+            .ok_or(Error::DIDNotFound)?;
+        extend_persistent_ttl(&env, &did_key);
+        Ok(doc)
     }
 
-    /// Issue verifiable credential
+    /// Issue a verifiable credential anchor. Returns a collision-free SHA-256 credential ID.
     pub fn issue_credential(
         env: Env,
         issuer: Bytes,
         subject: Bytes,
         credential_type: String,
-        claims_hash: Bytes,
+        claims_hash: BytesN<32>,
         expires: Option<u64>,
         issuer_address: Address,
-    ) -> Result<Bytes, Error> {
-        // Require the issuer to sign this transaction
+    ) -> Result<BytesN<32>, Error> {
         issuer_address.require_auth();
 
-        // Validate inputs
-        if issuer.len() == 0 || subject.len() == 0 || claims_hash.len() == 0 {
+        if issuer.is_empty() || subject.is_empty() || credential_type.is_empty() {
             return Err(Error::InvalidInput);
         }
 
-        // Validate expiry is in the future if set
+        let timestamp = env.ledger().timestamp();
         if let Some(exp) = expires {
-            if exp <= env.ledger().timestamp() {
+            if exp <= timestamp {
                 return Err(Error::InvalidInput);
             }
         }
 
-        // Verify issuer exists and is authorized
-        let issuer_did: DIDDocument = env
+        let issuer_key = DataKey::DID(issuer.clone());
+        let issuer_doc: DIDDocument = env
             .storage()
-            .instance()
-            .get(&DataKey::DID(issuer.clone()))
+            .persistent()
+            .get(&issuer_key)
             .ok_or(Error::DIDNotFound)?;
 
-        if issuer_did.owner != issuer_address {
+        if issuer_doc.owner != issuer_address {
             return Err(Error::Unauthorized);
         }
+        if !issuer_doc.active {
+            return Err(Error::DIDInactive);
+        }
+        extend_persistent_ttl(&env, &issuer_key);
 
-        // Generate credential ID
-        let mut credential_id = Bytes::new(&env);
-        credential_id.extend_from_array(&[0u8; 32]); // Will be filled with hash
-        
-        // Create credential ID from issuer, subject, type, and timestamp
-        let timestamp = env.ledger().timestamp();
-        let mut hash_input = Bytes::new(&env);
-        hash_input.append(&issuer);
-        hash_input.append(&subject);
-        hash_input.append(&credential_type.clone().into_bytes(&env));
-        hash_input.append(&timestamp.to_be_bytes());
-        
-        // Simple hash (in production, use proper cryptographic hash)
-        credential_id.copy_from_slice(&hash_input.slice(0, 32));
+        // Monotonic nonce guarantees unique SHA-256 IDs even within the same ledger timestamp
+        let nonce: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::CredentialNonce)
+            .unwrap_or(0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::CredentialNonce, &(nonce + 1));
+        extend_instance_ttl(&env);
+
+        // Hash deterministic inputs only (never ledger timestamp) so the computed key
+        // matches the simulated Soroban storage footprint when the transaction lands.
+        let mut preimage = Bytes::new(&env);
+        preimage.append(&issuer);
+        preimage.append(&subject);
+        preimage.append(&Bytes::from_slice(&env, &nonce.to_be_bytes()));
+        preimage.append(&claims_hash.clone().into());
+
+        let credential_id: BytesN<32> = env.crypto().sha256(&preimage).into();
 
         let credential = VerifiableCredential {
             id: credential_id.clone(),
             issuer: issuer.clone(),
-            subject: subject.clone(),
-            credential_type: credential_type.clone(),
+            subject,
+            credential_type,
             claims_hash,
             issued: timestamp,
             expires,
             revoked: false,
+            revoked_at: None,
         };
 
-        // Store credential
-        env.storage()
-            .instance()
-            .set(&DataKey::Credential(credential_id.clone()), &credential);
-        
-        // Store metadata
-        env.storage()
-            .instance()
-            .set(&DataKey::CredentialIssuer(credential_id.clone()), &issuer);
-        env.storage()
-            .instance()
-            .set(&DataKey::CredentialSubject(credential_id.clone()), &subject);
-        env.storage()
-            .instance()
-            .set(&DataKey::CredentialIssued(credential_id.clone()), &timestamp);
+        let cred_key = DataKey::Credential(credential_id.clone());
+        env.storage().persistent().set(&cred_key, &credential);
+        extend_persistent_ttl(&env, &cred_key);
+
+        env.events()
+            .publish((symbol_short!("cred_iss"), issuer), credential_id.clone());
 
         Ok(credential_id)
     }
 
-    /// Revoke verifiable credential
+    /// Revoke an issued credential. Only the owning address of the issuer DID may revoke.
     pub fn revoke_credential(
         env: Env,
-        credential_id: Bytes,
+        credential_id: BytesN<32>,
         revoker_address: Address,
     ) -> Result<(), Error> {
-        // Require the revoker to sign this transaction
         revoker_address.require_auth();
 
+        let cred_key = DataKey::Credential(credential_id.clone());
         let mut credential: VerifiableCredential = env
             .storage()
-            .instance()
-            .get(&DataKey::Credential(credential_id.clone()))
+            .persistent()
+            .get(&cred_key)
             .ok_or(Error::CredentialNotFound)?;
 
         if credential.revoked {
             return Err(Error::AlreadyRevoked);
         }
 
-        // Get issuer to verify authorization
-        let issuer_did: DIDDocument = env
+        let issuer_key = DataKey::DID(credential.issuer.clone());
+        let issuer_doc: DIDDocument = env
             .storage()
-            .instance()
-            .get(&DataKey::DID(credential.issuer.clone()))
+            .persistent()
+            .get(&issuer_key)
             .ok_or(Error::DIDNotFound)?;
 
-        if issuer_did.owner != revoker_address {
+        if issuer_doc.owner != revoker_address {
             return Err(Error::Unauthorized);
         }
 
         credential.revoked = true;
-        
-        env.storage()
-            .instance()
-            .set(&DataKey::Credential(credential_id.clone()), &credential);
-        env.storage()
-            .instance()
-            .set(&DataKey::CredentialRevoked(credential_id), &env.ledger().timestamp());
+        credential.revoked_at = Some(env.ledger().timestamp());
+        env.storage().persistent().set(&cred_key, &credential);
+        extend_persistent_ttl(&env, &cred_key);
+        extend_instance_ttl(&env);
+
+        env.events()
+            .publish((symbol_short!("cred_rev"), revoker_address), credential_id);
 
         Ok(())
     }
 
-    /// Verify credential
+    /// Verify a credential is valid (exists, not revoked, not expired).
     pub fn verify_credential(
         env: Env,
-        credential_id: Bytes,
+        credential_id: BytesN<32>,
     ) -> Result<VerifiableCredential, Error> {
+        let cred_key = DataKey::Credential(credential_id);
         let credential: VerifiableCredential = env
             .storage()
-            .instance()
-            .get(&DataKey::Credential(credential_id))
+            .persistent()
+            .get(&cred_key)
             .ok_or(Error::CredentialNotFound)?;
 
-        // Check if revoked
         if credential.revoked {
             return Err(Error::AlreadyRevoked);
         }
-
-        // Check expiration
         if let Some(expiration) = credential.expires {
             if env.ledger().timestamp() > expiration {
                 return Err(Error::CredentialExpired);
             }
         }
 
+        extend_persistent_ttl(&env, &cred_key);
         Ok(credential)
     }
 
-    /// Get credential by ID
+    /// Get a credential anchor by ID (regardless of revocation/expiration status).
     pub fn get_credential(
         env: Env,
-        credential_id: Bytes,
+        credential_id: BytesN<32>,
     ) -> Result<VerifiableCredential, Error> {
+        let cred_key = DataKey::Credential(credential_id);
+        let credential: VerifiableCredential = env
+            .storage()
+            .persistent()
+            .get(&cred_key)
+            .ok_or(Error::CredentialNotFound)?;
+        extend_persistent_ttl(&env, &cred_key);
+        Ok(credential)
+    }
+
+    /// Return all DIDs registered by `owner`.
+    pub fn get_owner_dids(env: Env, owner: Address) -> Vec<Bytes> {
+        let owner_key = DataKey::OwnerDIDs(owner);
         env.storage()
-            .instance()
-            .get(&DataKey::Credential(credential_id))
-            .ok_or(Error::CredentialNotFound)
+            .persistent()
+            .get(&owner_key)
+            .unwrap_or_else(|| Vec::new(&env))
     }
 
-    /// Get all DIDs for an owner
-    pub fn get_owner_dids(env: Env, owner: Address) -> Result<Vec<Bytes>, Error> {
-        // This is a simplified implementation
-        // In production, you'd maintain an index or use more efficient querying
-        let mut dids = Vec::new(&env);
-        
-        // For now, return empty vector as implementing efficient owner querying
-        // would require more complex indexing
-        Ok(dids)
-    }
-
-    /// Get contract information
+    /// Get contract metadata.
     pub fn get_contract_info(env: Env) -> Result<ContractInfo, Error> {
         env.storage()
             .instance()
@@ -415,17 +422,15 @@ impl DIDContract {
             .ok_or(Error::DIDNotFound)
     }
 
-    /// Check if DID exists
+    /// Check whether a DID is registered.
     pub fn did_exists(env: Env, did: Bytes) -> bool {
-        env.storage()
-            .instance()
-            .has(&DataKey::DID(did))
+        env.storage().persistent().has(&DataKey::DID(did))
     }
 
-    /// Check if credential exists
-    pub fn credential_exists(env: Env, credential_id: Bytes) -> bool {
+    /// Check whether a credential ID exists.
+    pub fn credential_exists(env: Env, credential_id: BytesN<32>) -> bool {
         env.storage()
-            .instance()
+            .persistent()
             .has(&DataKey::Credential(credential_id))
     }
 }

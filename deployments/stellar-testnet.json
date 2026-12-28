@@ -1,0 +1,31 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "protocolVersion": 30,
+  "sorobanSdkVersion": "30.1.0",
+  "contractVersion": "2.0.0",
+  "contractId": "CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7",
+  "wasmHash": "3196f521a7c22a9b8bb4b1b0015ec2e63ba22b28d52fd1c9b2333498411c2151",
+  "wasmSizeBytes": 10808,
+  "owner": "GCGURYLYXKXRGMN3MJGWLITLSJENBMC5F5NAPAPH4C2YQ3GZ62MCOU7Z",
+  "explorerUrl": "https://lab.stellar.org/r/testnet/contract/CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7",
+  "deployedAt": "2026-12-28",
+  "transactions": {
+    "upload": "37deadcfb27992c2fd1933b29558f94693e133bc983787f31a3f022db37c97b7",
+    "deploy": "bfac208edae6479f75c00f34711b1ea041463c09fcc1329f4f42660ae626e387",
+    "registerDid": "7165360587e2493baacc5b8cbb263d460fdba7f8f61b6874aae42db6ea429933",
+    "issueCredential": "41ff68346b4881ebf4d09173bf05e00c2c3bc39910e72a2a3014584627e8aac4",
+    "revokeCredential": "9c80513d89d8a0a89eba2d3bec6cb64f31855d2049c331ca7231859e89c528c3"
+  },
+  "smokeTest": {
+    "credentialId": "23135bf5c6f4b8a6a6f528243273075575ea97261cb9fcfe2f1870af8e73b4f3",
+    "registerDid": "passed",
+    "resolveDid": "passed",
+    "getOwnerDids": "passed",
+    "issueCredential": "passed",
+    "verifyCredentialActive": "passed",
+    "revokeCredential": "passed",
+    "verifyCredentialRevoked": "passed (returned Error(Contract, #4) AlreadyRevoked)"
+  }
+}

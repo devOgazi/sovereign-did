@@ -17,7 +17,12 @@ did:stellar:<ED25519_PUBLIC_KEY>
 
 ## 2. Soroban Registry Contract Interface
 
-Source: [`contracts/rust/src/lib.rs`](../contracts/rust/src/lib.rs) (`soroban-sdk` 22.x, persistent storage with automatic TTL extension).
+Source: [`contracts/rust/src/lib.rs`](../contracts/rust/src/lib.rs) (`soroban-sdk` 30.x, persistent storage with automatic TTL extension).
+
+**Live Stellar Testnet Deployment** (see [`deployments/stellar-testnet.json`](../deployments/stellar-testnet.json)):
+- **Contract ID**: `CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7`
+- **WASM Hash**: `3196f521a7c22a9b8bb4b1b0015ec2e63ba22b28d52fd1c9b2333498411c2151`
+- **Explorer**: https://lab.stellar.org/r/testnet/contract/CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7
 
 | Function | Mutates | Purpose |
 | --- | --- | --- |

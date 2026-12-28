@@ -1,304 +1,130 @@
-use soroban_sdk::{Address, Bytes, Env, String};
-use stellar_did_contract::{DIDContract, DIDContractClient};
+use crate::{DIDContract, DIDContractClient, Error};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    Address, Bytes, BytesN, Env, String,
+};
+
+fn setup() -> (Env, Address, DIDContractClient<'static>) {
+    let env = Env::default();
+    env.mock_all_auths();
+    let owner = Address::generate(&env);
+    let version = String::from_str(&env, "2.0.0");
+    let network = String::from_str(&env, "testnet");
+    let contract_id = env.register(DIDContract, (&version, &network, &owner));
+    let client = DIDContractClient::new(&env, &contract_id);
+    (env, owner, client)
+}
 
 #[test]
 fn test_contract_initialization() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
-
-    // Pass constructor args during deployment
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)  // Constructor arguments
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
-
+    let (env, owner, client) = setup();
     let info = client.get_contract_info();
-    assert_eq!(info.version, version);
-    assert_eq!(info.network, network);
+    assert_eq!(info.version, String::from_str(&env, "2.0.0"));
+    assert_eq!(info.network, String::from_str(&env, "testnet"));
     assert_eq!(info.owner, owner);
 }
 
 #[test]
-fn test_register_and_resolve_did() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
+fn test_register_resolve_and_owner_index() {
+    let (env, owner, client) = setup();
+    let did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
+    let public_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ234567");
+    let endpoint = Some(String::from_str(&env, "https://example.com/did"));
 
-    // Pass constructor args during deployment
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
+    client.register_did(&did, &public_key, &endpoint, &owner);
+    assert!(client.did_exists(&did));
 
-    // Register DID
-    let did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let public_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let service_endpoint = Some(String::from_str(&env, "https://example.com/did"));
-
-    client.register_did(&did, &public_key, &service_endpoint, &owner);
-
-    // Resolve DID
     let resolved = client.resolve_did(&did);
-    
     assert_eq!(resolved.did, did);
     assert_eq!(resolved.owner, owner);
     assert_eq!(resolved.public_key, public_key);
-    assert_eq!(resolved.service_endpoint, service_endpoint);
+    assert_eq!(resolved.service_endpoint, endpoint);
     assert!(resolved.active);
+
+    let owner_dids = client.get_owner_dids(&owner);
+    assert_eq!(owner_dids.len(), 1);
+    assert_eq!(owner_dids.get(0).unwrap(), did);
+
+    // Duplicate registration must fail with DIDAlreadyExists
+    let dup = client.try_register_did(&did, &public_key, &None, &owner);
+    assert_eq!(dup, Err(Ok(Error::DIDAlreadyExists)));
 }
 
 #[test]
-fn test_update_did() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
+fn test_update_deactivate_and_authorization() {
+    let (env, owner, client) = setup();
+    let did = Bytes::from_slice(&env, b"did:stellar:GOWNER");
+    let pk = Bytes::from_slice(&env, b"GOWNER");
+    client.register_did(&did, &pk, &None, &owner);
 
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
+    let other = Address::generate(&env);
+    let err = client.try_update_did(&did, &Some(pk.clone()), &None, &other);
+    assert_eq!(err, Err(Ok(Error::Unauthorized)));
 
-    // Register DID
-    let did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let public_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&did, &public_key, &None, &owner);
+    env.ledger().with_mut(|l| l.timestamp = 1_000);
+    let new_endpoint = Some(String::from_str(&env, "https://updated.example.com"));
+    client.update_did(&did, &None, &new_endpoint, &owner);
+    let updated = client.resolve_did(&did);
+    assert_eq!(updated.service_endpoint, new_endpoint);
+    assert_eq!(updated.updated, 1_000);
 
-    // Update DID
-    let new_public_key = Bytes::from_slice(&env, b"BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    let new_endpoint = Some(String::from_str(&env, "https://newendpoint.com"));
-    
-    client.update_did(&did, &Some(new_public_key.clone()), &new_endpoint, &owner);
+    client.deactivate_did(&did, &owner);
+    let inactive = client.resolve_did(&did);
+    assert!(!inactive.active);
 
-    // Verify update
-    let resolved = client.resolve_did(&did);
-    assert_eq!(resolved.public_key, new_public_key);
-    assert_eq!(resolved.service_endpoint, new_endpoint);
-    assert!(resolved.updated > resolved.created);
-}
+    // Deactivated DID cannot be updated or issue credentials
+    let upd_err = client.try_update_did(&did, &None, &None, &owner);
+    assert_eq!(upd_err, Err(Ok(Error::DIDInactive)));
 
-#[test]
-fn test_unauthorized_did_update() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
-
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
-
-    // Register DID
-    let did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let public_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&did, &public_key, &None, &owner);
-
-    // Try to update with unauthorized address
-    let unauthorized = Address::generate(&env);
-    let result = client.try_update_did(&did, &Some(public_key), &None, &unauthorized);
-    
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_issue_and_verify_credential() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
-
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
-
-    // Register issuer DID
-    let issuer_did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let issuer_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&issuer_did, &issuer_key, &None, &owner);
-
-    // Register subject DID
-    let subject_did = Bytes::from_slice(&env, b"did:stellar:BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    let subject_key = Bytes::from_slice(&env, b"BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    client.register_did(&subject_did, &subject_key, &None, &owner);
-
-    // Issue credential
-    let credential_type = String::from_str(&env, "UniversityDegree");
-    let claims_hash = Bytes::from_slice(&env, b"hash_of_claims_data");
-    let expires = Some(env.ledger().timestamp() + 86400);
-
-    let credential_id = client.issue_credential(
-        &issuer_did,
-        &subject_did,
-        &credential_type,
+    let claims_hash = BytesN::from_array(&env, &[7u8; 32]);
+    let iss_err = client.try_issue_credential(
+        &did,
+        &Bytes::from_slice(&env, b"did:stellar:GSUB"),
+        &String::from_str(&env, "KYC"),
         &claims_hash,
-        &expires,
+        &None,
         &owner,
     );
+    assert_eq!(iss_err, Err(Ok(Error::DIDInactive)));
+}
 
-    // Verify credential
-    let verified = client.verify_credential(&credential_id);
-    assert_eq!(verified.issuer, issuer_did);
-    assert_eq!(verified.subject, subject_did);
-    assert_eq!(verified.credential_type, credential_type);
+#[test]
+fn test_unique_credential_ids_verify_expire_and_revoke() {
+    let (env, owner, client) = setup();
+    let issuer = Bytes::from_slice(&env, b"did:stellar:GISSUER");
+    let subject = Bytes::from_slice(&env, b"did:stellar:GSUBJECT");
+    client.register_did(&issuer, &Bytes::from_slice(&env, b"GISSUER"), &None, &owner);
+
+    env.ledger().with_mut(|l| l.timestamp = 100);
+    let claims_hash = BytesN::from_array(&env, &[42u8; 32]);
+    let cred_type = String::from_str(&env, "KYC");
+
+    // Two credentials issued in the exact same ledger timestamp must get distinct SHA-256 IDs
+    let id1 = client.issue_credential(&issuer, &subject, &cred_type, &claims_hash, &Some(200), &owner);
+    let id2 = client.issue_credential(&issuer, &subject, &cred_type, &claims_hash, &None, &owner);
+    assert_ne!(id1, id2);
+    assert!(client.credential_exists(&id1));
+    assert!(client.credential_exists(&id2));
+
+    let verified = client.verify_credential(&id1);
+    assert_eq!(verified.issuer, issuer);
     assert_eq!(verified.claims_hash, claims_hash);
     assert!(!verified.revoked);
-    assert_eq!(verified.expires, expires);
-}
 
-#[test]
-fn test_revoke_credential() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
+    // Advance ledger past expiry
+    env.ledger().with_mut(|l| l.timestamp = 201);
+    assert_eq!(client.try_verify_credential(&id1), Err(Ok(Error::CredentialExpired)));
 
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
+    // Unauthorized revoke must fail
+    let attacker = Address::generate(&env);
+    assert_eq!(client.try_revoke_credential(&id2, &attacker), Err(Ok(Error::Unauthorized)));
 
-    // Register issuer DID
-    let issuer_did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let issuer_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&issuer_did, &issuer_key, &None, &owner);
+    // Authorized revoke succeeds and blocks verification
+    client.revoke_credential(&id2, &owner);
+    assert_eq!(client.try_verify_credential(&id2), Err(Ok(Error::AlreadyRevoked)));
+    assert_eq!(client.try_revoke_credential(&id2, &owner), Err(Ok(Error::AlreadyRevoked)));
 
-    // Register subject DID
-    let subject_did = Bytes::from_slice(&env, b"did:stellar:BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    let subject_key = Bytes::from_slice(&env, b"BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    client.register_did(&subject_did, &subject_key, &None, &owner);
-
-    // Issue credential
-    let credential_type = String::from_str(&env, "UniversityDegree");
-    let claims_hash = Bytes::from_slice(&env, b"hash_of_claims_data");
-
-    let credential_id = client.issue_credential(
-        &issuer_did,
-        &subject_did,
-        &credential_type,
-        &claims_hash,
-        &None,
-        &owner,
-    );
-
-    // Revoke credential
-    client.revoke_credential(&credential_id, &owner);
-
-    // Try to verify revoked credential
-    let result = client.try_verify_credential(&credential_id);
-    assert!(result.is_err());
-}
-
-#[test]
-fn test_deactivate_did() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
-
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
-
-    // Register DID
-    let did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let public_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&did, &public_key, &None, &owner);
-
-    // Deactivate DID
-    client.deactivate_did(&did, &owner);
-
-    // Verify deactivation
-    let resolved = client.resolve_did(&did);
-    assert!(!resolved.active);
-}
-
-#[test]
-fn test_did_exists() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
-
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
-
-    // Check non-existent DID
-    let did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    assert!(!client.did_exists(&did));
-
-    // Register DID
-    let public_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&did, &public_key, &None, &owner);
-
-    // Check existing DID
-    assert!(client.did_exists(&did));
-}
-
-#[test]
-fn test_credential_exists() {
-    let env = Env::default();
-    let owner = Address::generate(&env);
-    let version = String::from_str(&env, "1.0.0");
-    let network = String::from_str(&env, "testnet");
-
-    let contract_id = env.register_contract(
-        None,
-        DIDContract,
-        (&version, &network, &owner)
-    );
-    let client = DIDContractClient::new(&env, &contract_id);
-
-    // Register issuer DID
-    let issuer_did = Bytes::from_slice(&env, b"did:stellar:GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    let issuer_key = Bytes::from_slice(&env, b"GABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    client.register_did(&issuer_did, &issuer_key, &None, &owner);
-
-    // Register subject DID
-    let subject_did = Bytes::from_slice(&env, b"did:stellar:BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    let subject_key = Bytes::from_slice(&env, b"BCDEFGHIJKLMNOPQRSTUVWXYZABCDEF");
-    client.register_did(&subject_did, &subject_key, &None, &owner);
-
-    // Check non-existent credential
-    let credential_id = Bytes::from_slice(&env, b"non_existent_credential_id");
-    assert!(!client.credential_exists(&credential_id));
-
-    // Issue credential
-    let credential_type = String::from_str(&env, "UniversityDegree");
-    let claims_hash = Bytes::from_slice(&env, b"hash_of_claims_data");
-
-    let issued_id = client.issue_credential(
-        &issuer_did,
-        &subject_did,
-        &credential_type,
-        &claims_hash,
-        &None,
-        &owner,
-    );
-
-    // Check existing credential
-    assert!(client.credential_exists(&issued_id));
+    let stored = client.get_credential(&id2);
+    assert!(stored.revoked);
+    assert_eq!(stored.revoked_at, Some(201));
 }
