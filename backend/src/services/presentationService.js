@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const StellarSdk = require('stellar-sdk');
+const StellarSdk = require('@stellar/stellar-sdk');
 
 class PresentationService {
   extractPublicKey(did) {

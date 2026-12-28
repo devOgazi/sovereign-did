@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const StellarSdk = require('stellar-sdk');
+const StellarSdk = require('@stellar/stellar-sdk');
 
 /**
  * Deterministic JSON canonicalization (sorted object keys) so Ed25519 signatures

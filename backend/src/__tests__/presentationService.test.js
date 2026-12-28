@@ -1,6 +1,6 @@
 const express = require('express');
 const request = require('supertest');
-const StellarSdk = require('stellar-sdk');
+const StellarSdk = require('@stellar/stellar-sdk');
 
 jest.mock('../services/credentialService', () => ({
   getCredentials: jest.fn().mockResolvedValue([]),

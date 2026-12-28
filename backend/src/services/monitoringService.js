@@ -1,9 +1,9 @@
-const { Server } = require('stellar-sdk');
+const { Horizon } = require('@stellar/stellar-sdk');
 const { logger } = require('../middleware');
 
 class MonitoringService {
   constructor() {
-    this.server = new Server(process.env.STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org');
+    this.server = new Horizon.Server(process.env.STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org');
     this.contractAddress = process.env.DID_CONTRACT_ADDRESS;
     this.wsManager = null;
     this.closeStream = null;

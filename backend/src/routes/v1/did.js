@@ -1,5 +1,5 @@
 const express = require('express');
-const StellarSdk = require('stellar-sdk');
+const StellarSdk = require('@stellar/stellar-sdk');
 const didService = require('../../services/didService');
 const webhookService = require('../../services/webhookService');
 const authMiddleware = require('../../middleware/authMiddleware');

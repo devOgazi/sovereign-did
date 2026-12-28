@@ -1,5 +1,5 @@
 const express = require('express');
-const StellarSdk = require('stellar-sdk');
+const StellarSdk = require('@stellar/stellar-sdk');
 const router = express.Router();
 
 const isValidStellarPublicKey = (key) =>
@@ -102,7 +102,8 @@ router.get('/contracts/account/:publicKey', async (req, res) => {
         error: 'Invalid Stellar public key format',
       });
     }
-    const server = new StellarSdk.Server(stellarConfig.horizonUrl);
+    const HorizonServer = (StellarSdk.Horizon && StellarSdk.Horizon.Server) || StellarSdk.Server;
+    const server = new HorizonServer(stellarConfig.horizonUrl);
 
     const account = await server.loadAccount(publicKey);
 

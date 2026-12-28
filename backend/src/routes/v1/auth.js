@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
-const StellarSdk = require('stellar-sdk');
+const StellarSdk = require('@stellar/stellar-sdk');
 const sessionService = require('../../services/sessionService');
 const authMiddleware = require('../../middleware/authMiddleware');
 const { logger } = require('../../middleware');

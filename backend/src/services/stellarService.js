@@ -1,4 +1,4 @@
-const { Server, Networks, TransactionBuilder, Operation, Asset } = require('stellar-sdk');
+const { Horizon, Networks, TransactionBuilder, Operation, Asset } = require('@stellar/stellar-sdk');
 const { logger } = require('../middleware');
 const redis = require('../utils/redis');
 const { blockchainInteractionQueue } = require('../config/queue');
@@ -27,7 +27,7 @@ class NetworkError extends Error {
 
 class StellarService {
   constructor() {
-    this.server = new Server(process.env.STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org');
+    this.server = new Horizon.Server(process.env.STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org');
     this.network = process.env.STELLAR_NETWORK === 'MAINNET' ? Networks.PUBLIC : Networks.TESTNET;
     this.cachePrefix = 'stellar:';
     this.subscriptionChannels = {

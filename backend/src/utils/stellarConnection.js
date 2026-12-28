@@ -1,4 +1,4 @@
-const StellarSDK = require('stellar-sdk');
+const StellarSDK = require('@stellar/stellar-sdk');
 const CircuitBreaker = require('opossum');
 const { logger } = require('../middleware');
 
