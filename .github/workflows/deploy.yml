@@ -81,9 +81,14 @@ jobs:
         working-directory: ./contracts/rust
         run: cargo test
 
+      - name: Install Stellar CLI
+        run: |
+          curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /usr/local/bin stellar
+          stellar --version
+
       - name: Build release WASM
         working-directory: ./contracts/rust
-        run: cargo build --target wasm32v1-none --release
+        run: stellar contract build
 
   python-sdk-test:
     name: Python SDK Unit Tests
