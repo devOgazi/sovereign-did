@@ -1,7 +1,7 @@
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, symbol_short, Address, Bytes, BytesN, Env,
-    String, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN,
+    Env, String, Vec,
 };
 
 // TTL constants (in ledgers, ~5s/ledger on Stellar)
@@ -63,6 +63,47 @@ pub struct VerifiableCredential {
     pub expires: Option<u64>,
     pub revoked: bool,
     pub revoked_at: Option<u64>,
+}
+
+// Contract events (typed #[contractevent] for soroban-sdk 30.x)
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DidRegistered {
+    #[topic]
+    pub owner: Address,
+    pub did: Bytes,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DidUpdated {
+    #[topic]
+    pub updater: Address,
+    pub did: Bytes,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DidDeactivated {
+    #[topic]
+    pub deactivator: Address,
+    pub did: Bytes,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CredentialIssued {
+    #[topic]
+    pub issuer: Bytes,
+    pub credential_id: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CredentialRevoked {
+    #[topic]
+    pub revoker: Address,
+    pub credential_id: BytesN<32>,
 }
 
 // Contract metadata
@@ -149,8 +190,7 @@ impl DIDContract {
         extend_persistent_ttl(&env, &owner_key);
 
         extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("did_reg"), owner), did);
+        DidRegistered { owner, did }.publish(&env);
 
         Ok(())
     }
@@ -194,8 +234,7 @@ impl DIDContract {
         extend_persistent_ttl(&env, &did_key);
 
         extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("did_upd"), updater), did);
+        DidUpdated { updater, did }.publish(&env);
 
         Ok(())
     }
@@ -224,8 +263,7 @@ impl DIDContract {
         extend_persistent_ttl(&env, &did_key);
 
         extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("did_deac"), deactivator), did);
+        DidDeactivated { deactivator, did }.publish(&env);
 
         Ok(())
     }
@@ -317,8 +355,11 @@ impl DIDContract {
         env.storage().persistent().set(&cred_key, &credential);
         extend_persistent_ttl(&env, &cred_key);
 
-        env.events()
-            .publish((symbol_short!("cred_iss"), issuer), credential_id.clone());
+        CredentialIssued {
+            issuer,
+            credential_id: credential_id.clone(),
+        }
+        .publish(&env);
 
         Ok(credential_id)
     }
@@ -359,8 +400,11 @@ impl DIDContract {
         extend_persistent_ttl(&env, &cred_key);
         extend_instance_ttl(&env);
 
-        env.events()
-            .publish((symbol_short!("cred_rev"), revoker_address), credential_id);
+        CredentialRevoked {
+            revoker: revoker_address,
+            credential_id,
+        }
+        .publish(&env);
 
         Ok(())
     }
