@@ -27,10 +27,28 @@ const queueConfig = {
   }
 };
 
-// Create queues
-const credentialVerificationQueue = new Queue('credential-verification', queueConfig);
-const blockchainInteractionQueue = new Queue('blockchain-interaction', queueConfig);
-const crossChainBridgeQueue = new Queue('cross-chain-bridge', queueConfig);
+const isTestEnv = process.env.NODE_ENV === 'test';
+
+const createMockQueue = (name) => ({
+  name,
+  on: () => {},
+  process: () => {},
+  add: async (data) => ({ id: 'mock-job', name, data }),
+  getJob: async () => null,
+  getJobCounts: async () => ({ waiting: 0, active: 0, completed: 0, failed: 0, delayed: 0 }),
+  close: async () => {},
+});
+
+// Create queues (use in-memory stubs under NODE_ENV=test to avoid Redis sockets/handles)
+const credentialVerificationQueue = isTestEnv
+  ? createMockQueue('credential-verification')
+  : new Queue('credential-verification', queueConfig);
+const blockchainInteractionQueue = isTestEnv
+  ? createMockQueue('blockchain-interaction')
+  : new Queue('blockchain-interaction', queueConfig);
+const crossChainBridgeQueue = isTestEnv
+  ? createMockQueue('cross-chain-bridge')
+  : new Queue('cross-chain-bridge', queueConfig);
 
 // Error handling
 const handleQueueError = (queue, queueName) => {
