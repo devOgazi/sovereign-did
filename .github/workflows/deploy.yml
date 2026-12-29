@@ -66,6 +66,25 @@ jobs:
         working-directory: ./backend
         run: npx jest src/__tests__/middlewareAndRoutes.test.js src/__tests__/inputValidation.test.js src/__tests__/qrService.test.js src/__tests__/qrRoutes.test.js src/__tests__/v1AuthAndSecurity.test.js src/__tests__/v1DidAndMonitoring.test.js src/__tests__/bridge.test.js src/__tests__/presentationService.test.js src/__tests__/webhookService.test.js src/__tests__/apiKeyScopes.test.js src/__tests__/credentialProofAndSep10.test.js --forceExit
 
+  soroban-test:
+    name: Soroban Contract Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+
+      - name: Run Soroban unit tests
+        working-directory: ./contracts/rust
+        run: cargo test
+
+      - name: Build release WASM
+        working-directory: ./contracts/rust
+        run: cargo build --target wasm32v1-none --release
+
   python-sdk-test:
     name: Python SDK Unit Tests
     runs-on: ubuntu-latest
