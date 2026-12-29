@@ -1,6 +1,11 @@
 # 🦀 Stellar DID Smart Contract (Rust/Soroban)
 
-A production-ready Decentralized Identity (DID) smart contract built with Rust and Soroban for the Stellar network.
+A Decentralized Identity (DID) and Verifiable Credential registry smart contract built with Rust and `soroban-sdk` 30.x for the Stellar network (`wasm32v1-none`, Protocol 30).
+
+> **Live Stellar Testnet Deployment** ([`../../deployments/stellar-testnet.json`](../../deployments/stellar-testnet.json)):
+> - **Contract ID:** `CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7`
+> - **Explorer:** https://lab.stellar.org/r/testnet/contract/CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7
+> - **Protocol Spec:** [`../../docs/DID_STELLAR_SPEC.md`](../../docs/DID_STELLAR_SPEC.md)
 
 ## 🚀 Features
 

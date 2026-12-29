@@ -124,6 +124,7 @@ sovereign-did/
 ## 📋 Prerequisites
 
 - **Node.js:** `>= 18.0.0` (Node 20/22 LTS recommended) and **npm**
+- **Rust & Stellar CLI** (for building/deploying `contracts/rust/`): `rustc`, `cargo`, `wasm32v1-none` target, and `stellar` CLI
 - **Git**
 - **Docker & Docker Compose** (optional, for running the full stack + Redis + MongoDB + monitoring)
 - **Python >= 3.7** (optional, for the Python SDK)
@@ -139,7 +140,19 @@ git clone https://github.com/devOgazi/sovereign-did.git
 cd sovereign-did
 ```
 
-### 2. Smart Contracts (Hardhat)
+### 2. Soroban Smart Contract (`contracts/rust/`)
+
+```bash
+cd contracts/rust
+
+# Run unit tests
+cargo test
+
+# Build optimized wasm32v1-none artifact (0 warnings)
+stellar contract build
+```
+
+### 3. Legacy EVM Smart Contracts (Hardhat, Optional)
 
 ```bash
 # Install root dependencies
@@ -194,13 +207,17 @@ Copy [`.env.example`](.env.example) to `.env` and update values for your environ
 | Variable | Description | Default / Example |
 |---|---|---|
 | `STELLAR_NETWORK` | Target Stellar network (`TESTNET` or `PUBLIC`) | `TESTNET` |
-| `STELLAR_HORIZON_URL` | Stellar Horizon RPC endpoint | `https://horizon-testnet.stellar.org` |
+| `STELLAR_HORIZON_URL` | Stellar Horizon endpoint | `https://horizon-testnet.stellar.org` |
+| `SOROBAN_RPC_URL` | Soroban RPC endpoint | `https://soroban-testnet.stellar.org` |
+| `DID_CONTRACT_ADDRESS` | Deployed Soroban `DIDContract` ID | `CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7` |
 | `STELLAR_PASSPHRASE` | Stellar network passphrase | `Test SDF Network ; September 2015` |
+| `SEP10_SIGNING_KEY` | Server secret key for SEP-10 challenge transactions | *required in production* |
+| `SEP10_HOME_DOMAIN` | Home domain for SEP-10 challenges | `sovereign-did.local` |
 | `DID_METHOD` | Active DID method identifier | `stellar` |
 | `DID_REGISTRY_PUBLIC_KEY` | Stellar registry account public key | `YOUR_REGISTRY_PUBLIC_KEY` |
 | `BACKEND_PORT` | Backend microservice port | `3001` |
 | `FRONTEND_URL` | Allowed CORS origin for the frontend | `http://localhost:3000` |
-| `JWT_SECRET` | Secret key for JWT signing | *change in production* |
+| `JWT_SECRET` | Secret key for JWT signing | *required in production* |
 | `REDIS_URL` | Redis connection string for caching & rate limiting | `redis://localhost:6379` |
 | `RATE_LIMIT_ENABLE_REDIS` | Enable Redis-backed distributed rate limiting | `true` |
 | `DID_CACHE_TTL` / `CREDENTIAL_CACHE_TTL` | Cache TTL in seconds | `300` |
@@ -251,24 +268,29 @@ Additional deployment scripts are available in `scripts/`:
 
 ## 📖 Usage Examples
 
-### Smart Contracts (`IntegratedDIDRegistry` & `EnhancedAccessControl`)
+### Live Soroban Contract (Stellar Testnet)
+
+```bash
+# Query contract metadata (read-only simulation)
+stellar contract invoke \
+  --id CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7 \
+  --source-account sovereign-did-testnet \
+  --network testnet \
+  --send=no \
+  -- get_contract_info
+```
+
+### Offline-Verifiable `Ed25519Signature2020` Credential Proofs (`backend/`)
 
 ```javascript
-const integratedRegistry = await ethers.getContractAt("IntegratedDIDRegistry", registryAddress);
+const proofService = require('./backend/src/services/credentialProofService');
 
-// Create a DID with integrated RBAC and gas optimization
-await integratedRegistry.createDIDIntegrated(
-  "did:ethereum:0x1234567890123456789012345678901234567890",
-  "0x04abc123def456...",
-  "https://did.example.com/endpoint"
-);
+// Issuer signs credential with their Stellar secret key (no shared JWT secret)
+const signed = proofService.signCredential(credential, issuerDid, issuerSecretKey);
 
-// Batch create DIDs
-await integratedRegistry.batchCreateDIDsIntegrated(
-  ["did:ethereum:0x111...", "did:ethereum:0x222..."],
-  ["0xkey1", "0xkey2"],
-  ["https://did.example.com/1", "https://did.example.com/2"]
-);
+// Any third party verifies offline using only the issuer's did:stellar:G... public key
+const result = proofService.verifyCredential(signed);
+// { verified: true, issuer: 'did:stellar:G...', claimsHash: '<sha256>', ... }
 ```
 
 ### Python SDK (`client.py`)
@@ -280,8 +302,23 @@ pip install -e .
 ```python
 from client import StellarDIDClient
 
-client = StellarDIDClient(api_url="http://localhost:3001/api/v1")
-did_doc = client.get_did("did:stellar:G...")
+with StellarDIDClient(api_url="http://localhost:3001/api/v1") as client:
+    did_doc = client.get_did("did:stellar:G...")
+    challenge = client.request_auth_challenge("did:stellar:G...")
+    vp = client.create_presentation({"holderDid": "did:stellar:G...", "credentials": [...], "holderSecretKey": "S..."})
+    verified = client.verify_presentation(vp)
+```
+
+### Legacy EVM Contracts (`IntegratedDIDRegistry`)
+
+```javascript
+const integratedRegistry = await ethers.getContractAt("IntegratedDIDRegistry", registryAddress);
+
+await integratedRegistry.createDIDIntegrated(
+  "did:ethereum:0x1234567890123456789012345678901234567890",
+  "0x04abc123def456...",
+  "https://did.example.com/endpoint"
+);
 ```
 
 ---
@@ -291,14 +328,17 @@ did_doc = client.get_did("did:stellar:G...")
 ### Local Tests
 
 ```bash
-# Smart contracts: compile & run tests
-npx hardhat compile
-npx hardhat test
-npx hardhat test contracts/test/EnhancedAccessControl.test.js
-npx hardhat coverage
+# Soroban Rust contract (Protocol 30)
+cd contracts/rust && cargo test && stellar contract build
 
-# Backend tests (Jest)
-cd backend && npm test
+# Backend unit & route tests (11 suites, 88 tests)
+cd backend && npx jest src/__tests__/middlewareAndRoutes.test.js src/__tests__/inputValidation.test.js src/__tests__/qrService.test.js src/__tests__/qrRoutes.test.js src/__tests__/v1AuthAndSecurity.test.js src/__tests__/v1DidAndMonitoring.test.js src/__tests__/bridge.test.js src/__tests__/presentationService.test.js src/__tests__/webhookService.test.js src/__tests__/apiKeyScopes.test.js src/__tests__/credentialProofAndSep10.test.js
+
+# Python SDK tests (12 tests)
+pytest --rootdir=tests tests/test_python_client.py -v
+
+# Legacy EVM contracts (Hardhat)
+npx hardhat compile && npx hardhat test
 
 # Frontend tests & lint
 cd frontend && npm test && npm run lint
@@ -306,7 +346,12 @@ cd frontend && npm test && npm run lint
 
 ### GitHub Actions Workflows
 
-- **[Deploy, Test & Verify](.github/workflows/deploy.yml):** Runs `npm ci`, `npx hardhat compile`, `npx hardhat test`, and `npx hardhat coverage` on pushes and PRs to `main`/`master`. Testnet deployment (`deploy-testnet`) runs on manual `workflow_dispatch` using repository `testnet` environment secrets (`PRIVATE_KEY`, `SEPOLIA_URL`, `ETHERSCAN_API_KEY`).
+- **[Deploy, Test & Verify](.github/workflows/deploy.yml):** Runs four CI jobs on pushes and PRs to `main`/`master`:
+  - `test` — Hardhat Solidity compile, test, and coverage
+  - `backend-test` — Syntax checks + 11 backend Jest unit/route suites
+  - `soroban-test` — `cargo test` + `wasm32v1-none` release build
+  - `python-sdk-test` — `pytest` unit tests for `StellarDIDClient`
+  - Manual `workflow_dispatch` triggers Sepolia deployment (`deploy-testnet`).
 - **[Security Scan](.github/workflows/security-scan.yml):** Runs `npm audit --audit-level=high` for both `backend/` and `frontend/` on pushes, PRs, and a weekly Monday schedule.
 
 ---
@@ -315,6 +360,7 @@ cd frontend && npm test && npm run lint
 
 | Category | Document |
 |---|---|
+| **Stellar / Soroban Protocol** | [`did:stellar` v2 Specification](docs/DID_STELLAR_SPEC.md) · [Live Testnet Deployment](deployments/stellar-testnet.json) · [Soroban Contract](contracts/rust/src/lib.rs) |
 | **Overview & Guides** | [Comprehensive Features Guide](COMPREHENSIVE_FEATURES_GUIDE.md) · [Implementation Guide](IMPLEMENTATION_GUIDE.md) · [Issues Solution Summary](docs/ISSUES_SOLUTION_SUMMARY.md) |
 | **API & Integration** | [Backend API Documentation](backend/src/docs/API_DOCUMENTATION.md) · [Cross-Chain Bridge](CROSS_CHAIN_BRIDGE.md) |
 | **Architecture & Governance** | [Governance Setup](GOVERNANCE_SETUP.md) · [Proxy Implementation](PROXY_IMPLEMENTATION.md) · [Upgradeable Pattern Guide](docs/UPGRADEABLE_PATTERN_GUIDE.md) |
