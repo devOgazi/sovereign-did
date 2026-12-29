@@ -4,7 +4,12 @@
 [![Security Scan](https://github.com/devOgazi/sovereign-did/actions/workflows/security-scan.yml/badge.svg)](https://github.com/devOgazi/sovereign-did/actions/workflows/security-scan.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Sovereign DID** is a full-stack, cross-chain **Self-Sovereign Identity (SSI)** and **Decentralized Identity (DID)** platform spanning **Ethereum/EVM** and **Stellar**. It provides ERC-725/735-compliant smart contracts, verifiable credentials, fine-grained Role-Based Access Control (RBAC), UUPS upgradeability with on-chain governance, state recovery, a Node.js REST & GraphQL microservice, a React web application, an observability stack, and a Python SDK.
+**Sovereign DID** is a **Self-Sovereign Identity (SSI)** and **Decentralized Identity (DID)** platform built primarily on **Stellar / Soroban** (`did:stellar`, Protocol 30), with a live **Stellar Testnet** registry, trustless asymmetric `Ed25519Signature2020` verifiable credential proofs, **SEP-10** wallet authentication, a Node.js REST microservice (`backend/`), a React web application (`frontend/`), a Python SDK (`client.py`), and legacy EVM/Hardhat contracts (`contracts/`).
+
+> **Live Stellar Testnet Registry** ([`deployments/stellar-testnet.json`](deployments/stellar-testnet.json)):
+> - **Contract ID:** `CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7`
+> - **Explorer:** https://lab.stellar.org/r/testnet/contract/CAAH6BLNDHQ2ZV6NCN6YRSXDCWXKKIOSTEQLB3WWI6DO322ZN4ISTHO7
+> - **Protocol Spec:** [`docs/DID_STELLAR_SPEC.md`](docs/DID_STELLAR_SPEC.md)
 
 ---
 
@@ -35,10 +40,10 @@
 │   Frontend (React)    │   Backend Microservice   │    Observability       │
 │   frontend/ (:3000)   │   backend/ (:3001)       │    monitoring/         │
 │                       │                          │                        │
-│ • Material UI & i18n  │ • Express REST & GraphQL │ • Prometheus           │
+│ • Material UI & i18n  │ • Express REST (/api/v1) │ • Prometheus           │
 │ • Freighter Wallet    │ • WebSockets & Swagger   │ • Grafana Dashboards   │
-│ • QR Scanner/Generator│ • Redis Cache & Bull Jobs│ • Alertmanager         │
-│ • PWA Service Worker  │ • MongoDB & Rate Limits  │ • OpenTelemetry Traces │
+│ • QR Scanner/Generator│ • SEP-10 & Ed25519 Proofs│ • Alertmanager         │
+│ • PWA Service Worker  │ • Redis, Bull & MongoDB  │ • OpenTelemetry Traces │
 └───────────┬───────────┴────────────┬─────────────┴────────────────────────┘
             │                        │
             └────────────┬───────────┘
@@ -69,9 +74,9 @@
 - **On-Chain Governance (`contracts/governance/`):** `DIDGovernor` / `EnhancedDIDGovernor`, `DIDTimelock`, `DIDGovernanceToken` (ERC20Votes + ERC20Permit), and `GovernanceProxy`.
 - **State Recovery (`StateRecovery`, `RecoveryGovernance`):** Governance-approved snapshots and emergency recovery workflows.
 
-### Backend Microservice (`backend/` & `src/`)
-- **REST, GraphQL & WebSockets:** Express API (`/api/v1`), Apollo GraphQL endpoint, real-time WebSocket updates, and interactive Swagger/OpenAPI documentation.
-- **Resilience & Performance:** Redis-backed caching and distributed rate limiting (`express-rate-limit` + `rate-limit-redis`), Bull background job queues, `opossum` circuit breakers, OpenTelemetry tracing, and Winston structured logging.
+### Backend Microservice (`backend/`)
+- **Versioned REST API (`/api/v1`) & WebSockets:** Express API using **`@stellar/stellar-sdk`** v13 wired directly to Soroban RPC (`ContractService`), **SEP-10** challenge authentication, asymmetric `Ed25519Signature2020` VC signing/offline verification, W3C Verifiable Presentations with selective disclosure, HMAC-signed webhooks, scoped API keys, QR workflows, and interactive Swagger/OpenAPI documentation.
+- **Resilience & Performance:** Redis-backed caching and distributed rate limiting (`express-rate-limit` + `rate-limit-redis`), Bull background job queues (stubbed cleanly under `NODE_ENV=test`), `opossum` circuit breakers, and Winston structured logging.
 
 ### Frontend Web Application (`frontend/`)
 - **React 18 + Material UI:** Dashboard for managing DIDs, issuing/verifying/sharing credentials, and inspecting contracts.
@@ -87,25 +92,26 @@
 ```text
 sovereign-did/
 ├── .github/workflows/       # CI/CD workflows (deploy.yml, security-scan.yml)
-├── backend/                 # Express + GraphQL + WebSocket microservice
-│   └── src/                 # Routes, services, models, workers, Swagger, docs
-├── contracts/               # Solidity smart contracts (Hardhat) & Stellar JS/Rust
-│   ├── access/              # EnhancedAccessControl (RBAC)
-│   ├── ethereum/            # EthereumDIDRegistry
-│   ├── governance/          # DIDGovernor, DIDTimelock, DIDGovernanceToken
+├── backend/                 # Canonical Express + WebSocket microservice (@stellar/stellar-sdk v13)
+│   └── src/                 # v1 routes, Soroban RPC ContractService, Ed25519 proofs, SEP-10, Swagger
+├── contracts/               # Canonical Soroban Rust registry & legacy Solidity contracts
+│   ├── rust/                # Soroban v30 DID + VC Registry (live on Stellar Testnet)
+│   ├── access/              # EnhancedAccessControl (RBAC, legacy EVM)
+│   ├── ethereum/            # EthereumDIDRegistry (legacy EVM)
+│   ├── governance/          # DIDGovernor, DIDTimelock, DIDGovernanceToken (legacy EVM)
 │   ├── interfaces/          # IERC725, IERC735
-│   ├── optimized/           # Gas-optimized & enhanced DID registries
-│   ├── proxy/               # UUPS proxies, ProxyAdmin, StateMigration
-│   ├── stellar/             # Stellar DIDContract.js
+│   ├── optimized/           # Legacy EVM gas-optimization variants (see optimized/README.md)
+│   ├── proxy/               # UUPS proxies, ProxyAdmin, StateMigration (legacy EVM)
+│   ├── stellar/             # Legacy Stellar DIDContract.js
 │   └── test/                # Contract-specific test suites
-├── deployments/             # Deployment records and network artifacts README
-├── docs/                    # Architecture, storage, and upgradeability reports
+├── deployments/             # Live deployment records (stellar-testnet.json)
+├── docs/                    # did:stellar v2 spec, storage & upgradeability reports
 ├── examples/                # Usage scripts (examples/usage.js)
 ├── frontend/                # React 18 + Material UI web application
 ├── monitoring/              # Prometheus, Grafana, and Alertmanager configs
 ├── scripts/                 # Hardhat, Rust/Soroban, and CSP deployment/verify scripts
-├── src/                     # Core DID, Stellar, batch, cache, and sharing services
 ├── test/                    # Hardhat JS & Foundry Solidity tests
+├── tests/                   # Python SDK unit tests (pytest)
 ├── client.py                # Python SDK client (StellarDIDClient)
 ├── docker-compose.yml       # Full-stack containers (backend, frontend, Redis, Mongo, Nginx)
 ├── docker-compose.monitoring.yml # Prometheus, Grafana & Alertmanager stack
